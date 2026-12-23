@@ -4088,7 +4088,7 @@
               <div class="prov-map-scroll">
                 <div class="prov-grid">
                   ${provStats.map(s => {
-                    const bg = myP ? s.tier.bg : getPartyById(s.topId).color;
+                    const bg = getPartyById(s.topId).color;
                     const isHome = s.p.code === state.provCode;
                     const isOff = state.office && ['gubernur', 'bupati'].includes(state.office.id) && s.p.code === state.provCode;
                     const arrow = myP ? (s.trend > 0 ? '▲' : '▼') : '';
@@ -4097,7 +4097,7 @@
                 </div>
               </div>
               <div style="background:var(--bg-subtle);border-radius:12px;padding:10px 12px;margin-top:8px">
-                <div style="font-size:0.84rem;font-weight:800">${selProv.name}: ${myP ? selStat.tier.label.toLowerCase() : getPartyById(selData.topId).name}</div>
+                <div style="font-size:0.84rem;font-weight:800">${selProv.name}: ${getPartyById(selData.topId).name} (${String(selData.topPct).replace('.', ',')}%)</div>
                 <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px">
                   ${myP ? `${myP.id} ${String(selStat.val).replace('.', ',')}% (nasional ${String(myShareNat).replace('.', ',')}%), perkiraan ${selStat.estSeats} dari ${selStat.seats} kursi DPR dapil ini.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${selData.topPct}%).`}
                   ${selProv.code === state.provCode ? ' Kampung halamanmu.' : ''}
@@ -4107,11 +4107,7 @@
                 </div>
               </div>
               <div class="legend-grid">
-                <span class="legend-item"><span class="legend-box" style="background:#1B6E3A"></span>Basis kuat</span>
-                <span class="legend-item"><span class="legend-box" style="background:#57A773"></span>Di atas rata-rata</span>
-                <span class="legend-item"><span class="legend-box" style="background:#BFA98E"></span>Rata-rata</span>
-                <span class="legend-item"><span class="legend-box" style="background:#E07A6B"></span>Di bawah</span>
-                <span class="legend-item"><span class="legend-box" style="background:#9B2226"></span>Lemah</span>
+                ${allParties.map(pt => `<span class="legend-item"><span class="legend-box" style="background:${pt.color}"></span>${pt.id}</span>`).join('')}
                 <span class="legend-item">▲ Naik</span>
                 <span class="legend-item">▼ Turun</span>
                 <span class="legend-item"><span class="legend-box" style="border:2px solid #F2B705"></span>Kampung</span>
