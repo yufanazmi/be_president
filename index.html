@@ -1466,6 +1466,9 @@
           facilityChangedYear: null,
           officeHistory: [],
           activeCampaign: null,
+          partyNominations: { president: null, governors: {}, mayors: [] },
+          partyRequests: [],
+          lastElectionResult: null,
           currentPresident: { name: 'Lukman Purnomo', partyId: 'PGR' },
           nextElectionYear: 2029,
           inJailYears: 0,
@@ -2710,52 +2713,314 @@
         saveGame();
       }
 
-      function appointExecutiveCandidate(officeId) {
+      function ensureNominationState() {
+        if (!state.partyNominations) state.partyNominations = { president: null, governors: {}, mayors: [] };
+        if (!state.partyNominations.governors) state.partyNominations.governors = {};
+        if (!Array.isArray(state.partyNominations.mayors)) state.partyNominations.mayors = [];
+        if (!Array.isArray(state.partyRequests)) state.partyRequests = [];
+      }
+
+      function makeNomCandidate(provCode, officeId) {
+        const g = Math.random() < 0.65 ? 'L' : 'P';
+        const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+        const pop = rand(40, 86);
+        const integ = rand(52, 92);
+        const pShare = state.party ? Number(getPartyById(state.party.id).share || 6) : 6;
+        const provBonus = (provCode && state.party && state.provMap[provCode])
+          ? Number(state.provMap[provCode].shares[state.party.id] || pShare) * 0.65
+          : pShare * 0.7;
+        const coalBonus = (state.coalitionIds || []).length * 4;
+        const base = officeId === 'presiden'
+          ? pop * 0.45 + integ * 0.18 + pShare * 1.1 + coalBonus
+          : pop * 0.48 + integ * 0.18 + provBonus + coalBonus * 0.5;
+        const chance = clamp(Math.round(base), 20, 88);
+        return { name: nm, pop, integ, chance };
+      }
+
+      function generatePartyRequests(forceAdd) {
+        ensureNominationState();
+        if (!state.party || state.party.rankIdx < 5) return;
+        const existing = state.partyRequests;
+        const addCount = (type) => existing.filter(r => r.type === type).length;
+
+        // Rekomendasi Presiden (1-2 kader)
+        if (!state.partyNominations.president && (forceAdd || addCount('president') < 1)) {
+          const c = makeNomCandidate(null, 'presiden');
+          existing.push({ id: `req_p_${Date.now()}_${rand(10,99)}`, type: 'president', provCode: null, city: null, ...c });
+        }
+
+        // Rekomendasi Gubernur (3 kader dari provinsi berbeda yg belum diusung)
+        const availProvs = PROVINCES.filter(p => !state.partyNominations.governors[p.code] && !existing.some(r => r.type === 'governor' && r.provCode === p.code));
+        const gTarget = forceAdd ? 2 : Math.max(0, 3 - addCount('governor'));
+        for (let i = 0; i < gTarget && availProvs.length > 0; i++) {
+          const idx = rand(0, availProvs.length - 1);
+          const pv = availProvs.splice(idx, 1)[0];
+          const c = makeNomCandidate(pv.code, 'gubernur');
+          existing.push({ id: `req_g_${pv.code}_${rand(100,999)}`, type: 'governor', provCode: pv.code, city: null, ...c });
+        }
+
+        // Rekomendasi Wali Kota / Bupati (5 kader dari berbagai kota/kabupaten)
+        const mTarget = forceAdd ? 3 : Math.max(0, 5 - addCount('mayor'));
+        for (let i = 0; i < mTarget; i++) {
+          const pv = pick(PROVINCES);
+          const city = pick(pv.cities);
+          if (existing.some(r => r.type === 'mayor' && r.city === city) || state.partyNominations.mayors.some(m => m.city === city)) continue;
+          const c = makeNomCandidate(pv.code, 'bupati');
+          existing.push({ id: `req_m_${pv.code}_${rand(1000,9999)}`, type: 'mayor', provCode: pv.code, city, ...c });
+        }
+      }
+
+      function approvePartyRequest(reqId) {
+        ensureNominationState();
+        const idx = state.partyRequests.findIndex(r => r.id === reqId);
+        if (idx === -1) return;
+        const req = state.partyRequests[idx];
+        state.partyRequests.splice(idx, 1);
+        if (req.type === 'president') {
+          state.partyNominations.president = { name: req.name, pop: req.pop, integ: req.integ, chance: req.chance, source: 'rekomendasi' };
+          addLog(`Menyetujui rekomendasi ${req.name} sebagai Capres dari ${state.party.name}.`, 'good');
+          showToast(`${req.name} resmi diusung jadi Capres!`);
+        } else if (req.type === 'governor') {
+          state.partyNominations.governors[req.provCode] = { name: req.name, pop: req.pop, integ: req.integ, chance: req.chance, source: 'rekomendasi' };
+          const pv = PROVINCES.find(p => p.code === req.provCode);
+          addLog(`Menyetujui rekomendasi ${req.name} sebagai Cagub ${pv ? pv.name : req.provCode}.`, 'good');
+          showToast(`${req.name} diusung jadi Cagub ${pv ? pv.name : req.provCode}!`);
+        } else {
+          state.partyNominations.mayors.push({ id: req.id, provCode: req.provCode, city: req.city, name: req.name, pop: req.pop, integ: req.integ, chance: req.chance, source: 'rekomendasi' });
+          addLog(`Menyetujui rekomendasi ${req.name} sebagai calon kepala daerah di ${req.city}.`, 'good');
+          showToast(`${req.name} disetujui maju di ${req.city}!`);
+        }
+        sfx.good(); render(); saveGame();
+      }
+
+      function rejectPartyRequest(reqId) {
+        ensureNominationState();
+        const idx = state.partyRequests.findIndex(r => r.id === reqId);
+        if (idx === -1) return;
+        const req = state.partyRequests[idx];
+        state.partyRequests.splice(idx, 1);
+        showToast(`Menolak pengajuan ${req.name}.`);
+        sfx.click(); render(); saveGame();
+      }
+
+      function appointPresidentDirect() {
+        ensureNominationState();
         if (!state.party || state.party.rankIdx < 5) return showToast('Hanya Ketua Umum yang bisa menunjuk calon.');
-        const off = OFFICES.find(o => o.id === officeId);
-        if (!off) return;
-        const cands = [0, 1, 2].map(() => {
-          const g = Math.random() < 0.65 ? 'L' : 'P';
-          const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
-          const pop = rand(38, 84);
-          const integ = rand(52, 92);
-          const ch = clamp(Math.round(pop * 0.55 + integ * 0.2 + (getPartyById(state.party.id).share || 6) * 0.8 + (state.coalitionIds || []).length * 4), 22, 90);
-          return { name: nm, pop, integ, chance: ch };
-        });
+        const cands = [0, 1, 2].map(() => makeNomCandidate(null, 'presiden'));
         openModal(
-          `Tunjuk Calon ${off.title}`,
-          `Sebagai Ketua Umum <strong>${state.party.name}</strong>, pilih kader terbaik untuk mewakili partai maju sebagai <strong>${off.title}</strong>:`,
+          'Tunjuk Calon Presiden RI',
+          `Pilih kader terbaik dari <strong>${state.party.name}</strong> untuk diusung langsung pada Pilpres ${state.nextElectionYear}:`,
           [
             ...cands.map(c => ({
-              label: `${c.name}`,
+              label: c.name,
               sub: `Populer ${c.pop} · Integritas ${c.integ} · Est. peluang menang ${c.chance}%`,
-              onClick: () => resolveAppointedCandidate(off, c)
+              onClick: () => {
+                state.partyNominations.president = { ...c, source: 'tunjuk' };
+                addLog(`Menunjuk langsung ${c.name} sebagai Capres ${state.party.name} untuk Pemilu ${state.nextElectionYear}.`, 'good');
+                sfx.good(); showToast(`${c.name} resmi ditunjuk jadi Capres!`); render(); saveGame();
+              }
             })),
             { label: 'Batal' }
           ]
         );
       }
 
-      function resolveAppointedCandidate(off, cand) {
-        if (!spendTime(1)) return;
-        const won = rand(1, 100) <= cand.chance;
-        state.endorsedHistory = state.endorsedHistory || [];
-        state.endorsedHistory.unshift({ year: state.year, office: off.title, name: cand.name, won });
-        if (won) {
-          state.network += 6;
-          adjustStat('populer', 4);
-          if (state.party) state.party.support = Math.min(45, +(Number(state.party.support || 5) + 1.5).toFixed(1));
-          if (off.id === 'presiden') {
-            state.currentPresident = { name: cand.name, partyId: state.party.id };
-          }
-          addLog(`Kader pilihanmu ${cand.name} (${state.party.name}) MENANG menjadi ${off.title}!`, 'good');
-          sfx.good();
-          openModal('Kader Terpilih!', `<strong>${cand.name}</strong> yang kamu usung berhasil memenangkan kursi <strong>${off.title}</strong>! Kekuatan dan jaringan partai meningkat.`, [{ label: 'Mantap!' }]);
-        } else {
-          addLog(`Kader pilihanmu ${cand.name} (${state.party.name}) kalah dalam pemilihan ${off.title}.`, 'bad');
-          sfx.bad();
-          openModal('Belum Menang', `<strong>${cand.name}</strong> belum berhasil merebut kursi <strong>${off.title}</strong> (peluang ${cand.chance}%). Perkuat koalisi untuk pemilihan berikutnya.`, [{ label: 'Evaluasi' }]);
+      function appointGovernorForProv(provCode) {
+        ensureNominationState();
+        if (!state.party || state.party.rankIdx < 5) return showToast('Hanya Ketua Umum yang bisa menunjuk calon.');
+        const pv = PROVINCES.find(p => p.code === provCode);
+        if (!pv) return;
+        const req = state.partyRequests.find(r => r.type === 'governor' && r.provCode === provCode);
+        const cands = [0, 1, 2].map(() => makeNomCandidate(provCode, 'gubernur'));
+        const choices = [];
+        if (req) {
+          choices.push({
+            label: `Setujui Rekomendasi: ${req.name}`,
+            sub: `Rekomendasi kader · Populer ${req.pop} · Integritas ${req.integ} · Peluang ${req.chance}%`,
+            onClick: () => approvePartyRequest(req.id)
+          });
         }
+        cands.forEach(c => {
+          choices.push({
+            label: `Tunjuk: ${c.name}`,
+            sub: `Populer ${c.pop} · Integritas ${c.integ} · Est. peluang menang ${c.chance}%`,
+            onClick: () => {
+              state.partyNominations.governors[provCode] = { ...c, source: 'tunjuk' };
+              state.partyRequests = state.partyRequests.filter(r => !(r.type === 'governor' && r.provCode === provCode));
+              addLog(`Menunjuk ${c.name} sebagai Cagub ${pv.name} untuk Pemilu ${state.nextElectionYear}.`, 'good');
+              sfx.good(); showToast(`${c.name} ditunjuk untuk ${pv.name}!`); render(); saveGame();
+            }
+          });
+        });
+        choices.push({ label: 'Tutup' });
+        openModal(
+          `Calon Gubernur ${pv.name}`,
+          `Atur calon Gubernur dari <strong>${state.party.name}</strong> untuk <strong>${pv.name}</strong> (bisa setujui rekomendasi kader atau tunjuk langsung):`,
+          choices
+        );
+      }
+
+      function openGovernorManager(filter) {
+        ensureNominationState();
+        if (!state.party || state.party.rankIdx < 5) return showToast('Hanya Ketua Umum yang bisa mengatur Cagub.');
+        const f = filter || 'all';
+        const govs = state.partyNominations.governors;
+        const totalDone = Object.keys(govs).length;
+        const list = PROVINCES.filter(pv => {
+          const hasNom = !!govs[pv.code];
+          const hasReq = state.partyRequests.some(r => r.type === 'governor' && r.provCode === pv.code);
+          if (f === 'done') return hasNom;
+          if (f === 'todo') return !hasNom;
+          if (f === 'req') return hasReq;
+          return true;
+        });
+
+        const rows = list.map(pv => {
+          const nom = govs[pv.code];
+          const req = state.partyRequests.find(r => r.type === 'governor' && r.provCode === pv.code);
+          const status = nom
+            ? `${nom.name} (${nom.source === 'rekomendasi' ? 'Rekom.' : 'Tunjuk'} · ${nom.chance}%)`
+            : (req ? `Pengajuan: ${req.name} (${req.chance}%)` : 'Belum diusung');
+          return {
+            label: `${pv.name} (${pv.code})`,
+            sub: status,
+            onClick: () => appointGovernorForProv(pv.code)
+          };
+        });
+
+        const filters = [
+          { label: `Filter: Semua (38)`, sub: `Terisi ${totalDone}/38 provinsi`, onClick: () => openGovernorManager('all') },
+          { label: `Filter: Belum Diusung (${38 - totalDone})`, sub: 'Tampilkan provinsi kosong saja', onClick: () => openGovernorManager('todo') },
+          { label: `Filter: Ada Rekomendasi Kader`, sub: 'Tampilkan provinsi dengan pengajuan kader', onClick: () => openGovernorManager('req') },
+        ];
+
+        openModal(
+          `Atur 38 Calon Gubernur (${totalDone}/38)`,
+          `Sebagai Ketua Umum <strong>${state.party.name}</strong>, kamu dapat menunjuk langsung atau menyetujui rekomendasi kader di <strong>masing-masing 38 provinsi</strong> untuk Pemilu ${state.nextElectionYear}:`,
+          [...filters, ...rows, { label: 'Selesai' }]
+        );
+      }
+
+      function appointExecutiveCandidate(officeId) {
+        if (officeId === 'presiden') return appointPresidentDirect();
+        if (officeId === 'gubernur') return openGovernorManager('all');
+        showToast('Untuk Bupati/Wali Kota, setujui rekomendasi dari anggota partai di panel Ketua Umum.');
+      }
+
+      function resolveFullElectionYear(electionYear) {
+        ensureNominationState();
+        const myParty = state.party ? getPartyById(state.party.id) : null;
+        const nom = state.partyNominations;
+
+        // 1. Presiden RI
+        let presWinner = null;
+        let playerWonPres = state.office && state.office.id === 'presiden' && state.office.sinceYear === electionYear;
+        if (playerWonPres) {
+          presWinner = { name: state.name, partyId: state.party ? state.party.id : 'IND', pct: rand(51, 64), fromMyParty: true };
+        } else if (myParty && nom.president) {
+          const won = rand(1, 100) <= nom.president.chance;
+          if (won) {
+            presWinner = { name: nom.president.name, partyId: myParty.id, pct: rand(51, 62), fromMyParty: true };
+            state.currentPresident = { name: nom.president.name, partyId: myParty.id };
+            state.network += 12; adjustStat('populer', 8);
+            myParty.share = Math.min(45, +(Number(myParty.share || 5) + 2.5).toFixed(2));
+            state.endorsedHistory = state.endorsedHistory || [];
+            state.endorsedHistory.unshift({ year: electionYear, office: 'Presiden RI', name: nom.president.name, won: true });
+          } else {
+            const pOther = pick(PARTIES.filter(x => x.id !== myParty.id));
+            const nm = `${pick(MALE_NAMES)} ${pick(LAST_NAMES)}`;
+            presWinner = { name: nm, partyId: pOther.id, pct: rand(51, 60), fromMyParty: false };
+            state.currentPresident = { name: nm, partyId: pOther.id };
+            state.endorsedHistory = state.endorsedHistory || [];
+            state.endorsedHistory.unshift({ year: electionYear, office: 'Presiden RI', name: nom.president.name, won: false });
+          }
+        } else {
+          const allP = state.customParty ? [state.customParty, ...PARTIES] : PARTIES;
+          const totalS = allP.reduce((a, b) => a + Number(b.share || 4), 0);
+          let r = Math.random() * totalS;
+          let wp = allP[0];
+          for (const px of allP) { r -= Number(px.share || 4); if (r <= 0) { wp = px; break; } }
+          const nm = `${pick(MALE_NAMES)} ${pick(LAST_NAMES)}`;
+          presWinner = { name: nm, partyId: wp.id, pct: rand(51, 61), fromMyParty: !!(myParty && wp.id === myParty.id) };
+          state.currentPresident = { name: nm, partyId: wp.id };
+        }
+
+        // 2. Gubernur (38 Provinsi)
+        const govNominatedKeys = Object.keys(nom.governors || {});
+        let govWins = 0;
+        const govDetails = [];
+        const provWinnersCount = {};
+        PROVINCES.forEach(pv => {
+          const gNom = nom.governors[pv.code];
+          if (myParty && gNom) {
+            const won = rand(1, 100) <= gNom.chance;
+            if (won) {
+              govWins++;
+              provWinnersCount[myParty.id] = (provWinnersCount[myParty.id] || 0) + 1;
+              if (state.provMap[pv.code]) {
+                const d = state.provMap[pv.code];
+                d.shares[myParty.id] = +(Number(d.shares[myParty.id] || myParty.share || 5) + 2.2).toFixed(2);
+                if (d.shares[myParty.id] >= d.topPct) { d.topId = myParty.id; d.topPct = d.shares[myParty.id]; }
+              }
+            } else {
+              const fallback = state.provMap[pv.code] ? state.provMap[pv.code].topId : 'PGR';
+              provWinnersCount[fallback] = (provWinnersCount[fallback] || 0) + 1;
+            }
+            govDetails.push({ provCode: pv.code, provName: pv.name, name: gNom.name, won });
+            state.endorsedHistory = state.endorsedHistory || [];
+            state.endorsedHistory.unshift({ year: electionYear, office: `Gubernur ${pv.name}`, name: gNom.name, won });
+          } else {
+            const winId = state.provMap[pv.code] ? state.provMap[pv.code].topId : pick(PARTIES).id;
+            provWinnersCount[winId] = (provWinnersCount[winId] || 0) + 1;
+          }
+        });
+        if (govWins > 0) {
+          state.network += Math.min(20, govWins * 2);
+          adjustStat('populer', Math.min(10, Math.ceil(govWins / 2)));
+        }
+
+        // 3. Wali Kota / Bupati (Rekomendasi disetujui)
+        let mayorWins = 0;
+        const mayorDetails = [];
+        (nom.mayors || []).forEach(m => {
+          const won = rand(1, 100) <= m.chance;
+          if (won) mayorWins++;
+          mayorDetails.push({ city: m.city, provCode: m.provCode, name: m.name, won });
+          state.endorsedHistory = state.endorsedHistory || [];
+          state.endorsedHistory.unshift({ year: electionYear, office: `Kepala Daerah ${m.city}`, name: m.name, won });
+        });
+
+        const topParties = (state.customParty ? [state.customParty, ...PARTIES] : PARTIES)
+          .slice().sort((a, b) => Number(b.share) - Number(a.share)).slice(0, 3)
+          .map(x => ({ id: x.id, name: x.name, share: x.share, govCount: provWinnersCount[x.id] || 0 }));
+
+        const myDidNominate = !!(nom.president || govNominatedKeys.length > 0 || (nom.mayors && nom.mayors.length > 0));
+        const res = {
+          year: electionYear,
+          presidentWinner: presWinner,
+          govSummary: { total: 38, nominated: govNominatedKeys.length, partyWins: govWins, details: govDetails },
+          mayorSummary: { nominated: (nom.mayors || []).length, partyWins: mayorWins, details: mayorDetails },
+          myDidNominate,
+          myPartyName: myParty ? myParty.name : null,
+          topParties
+        };
+        state.lastElectionResult = res;
+        state.partyNominations = { president: null, governors: {}, mayors: [] };
+        state.partyRequests = [];
+        state.activeCampaign = null;
+
+        addLog(`HASIL PEMILU ${electionYear}: Presiden terpilih ${presWinner.name} (${getPartyById(presWinner.partyId).id}). ${myDidNominate ? `Partaimu menang ${govWins}/${govNominatedKeys.length} Gubernur & ${mayorWins}/${res.mayorSummary.nominated} Wali Kota/Bupati.` : 'Partaimu tidak mengusung calon pada periode ini.'}`, presWinner.fromMyParty || govWins > 0 ? 'good' : 'normal');
+
+        openModal(
+          `Hasil Pemilu Serentak ${electionYear}`,
+          `<div style="line-height:1.55">
+            <p><strong>Presiden Terpilih:</strong> ${presWinner.name} (${getPartyById(presWinner.partyId).name} · ${presWinner.pct}%)${presWinner.fromMyParty ? ' <span class="tag tag-good">Partaimu!</span>' : ''}</p>
+            <p style="margin-top:6px"><strong>Pilkada Gubernur (38 Provinsi):</strong> ${myDidNominate && res.govSummary.nominated > 0 ? `Partaimu menang <strong>${govWins} dari ${res.govSummary.nominated}</strong> provinsi yang diusung.` : 'Seluruh 38 provinsi telah memiliki Gubernur baru hasil pemilu.'}</p>
+            <p style="margin-top:4px"><strong>Wali Kota / Bupati:</strong> ${res.mayorSummary.nominated > 0 ? `Rekomendasi partaimu menang <strong>${mayorWins} dari ${res.mayorSummary.nominated}</strong> daerah.` : 'Tidak ada rekomendasi Wali Kota/Bupati yang diusung partaimu.'}</p>
+            <p style="margin-top:8px;font-size:0.78rem;color:var(--text-muted)">3 Besar Nasional: ${topParties.map(t => `${t.id} (${fmtPct(t.share)}% · ${t.govCount} Gub)`).join(', ')}.</p>
+          </div>`,
+          [{ label: 'Tutup & Lihat Tab Pencalonan' }]
+        );
       }
 
       function foundCustomParty() {
@@ -3422,11 +3687,9 @@
 
         // Election cycle every 5 years (2029, 2034, ...)
         if (state.year > state.nextElectionYear) {
+          const finishedYear = state.nextElectionYear;
           state.nextElectionYear += 5;
-          if (!state.office || state.office.id !== 'presiden') {
-            const p = pick(PARTIES);
-            state.currentPresident = { name: `${pick(MALE_NAMES)} ${pick(LAST_NAMES)}`, partyId: p.id };
-          }
+          resolveFullElectionYear(finishedYear);
         }
 
         // Natural health decay
@@ -3446,8 +3709,9 @@
           sfx.bad();
           openModal('OTT KPK!', `Tim penyidik KPK melakukan operasi tangkap tangan terkait dugaan korupsi. Kamu divonis <strong>${state.inJailYears} tahun penjara</strong> dan didenda <strong>${fmtRp(fine)}</strong>.`, [{ label: 'Jalani hukuman' }]);
         } else if (state.year === state.nextElectionYear && state.age >= 21) {
+          generatePartyRequests(false);
           addLog(`TAHUN PEMILU ${state.year}! Pendaftaran caleg, kepala daerah, dan capres telah dibuka di tab Politik.`, 'good');
-          showToast(`Tahun Pemilu ${state.year}! Cek tab Politik > Pencalonan.`);
+          showToast(`Tahun Pemilu ${state.year}! Cek tab Politik > Pencalonan & Partai.`);
         } else if (state.age >= 15 && rand(1, 100) <= 32) {
           triggerRandomEvent();
         }
@@ -4055,16 +4319,52 @@
                     <button type="button" class="btn-sm btn-primary" id="btn-party-up" ${isKetum ? 'disabled' : ''}>${isDPP ? 'Maju Munas' : (isKetum ? 'Ketum' : 'Lobi Naik')}</button>
                   </div>
                 </div>
-                ${isKetum ? `
+                ${isKetum ? (() => {
+                  ensureNominationState();
+                  if (state.partyRequests.length === 0) generatePartyRequests(false);
+                  const nom = state.partyNominations;
+                  const govCount = Object.keys(nom.governors || {}).length;
+                  const reqs = state.partyRequests || [];
+                  const presReq = reqs.filter(r => r.type === 'president');
+                  const govReq = reqs.filter(r => r.type === 'governor');
+                  const mayorReq = reqs.filter(r => r.type === 'mayor');
+                  return `
                   <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-                    <p class="section-note" style="margin-bottom:8px"><strong>Hak Ketua Umum:</strong> Tunjuk kader perwakilan partai untuk pemilu eksekutif.</p>
-                    <div style="display:flex;gap:6px;flex-wrap:wrap">
-                      <button type="button" class="btn-sm btn-dark" data-appoint="bupati">Tunjuk Bupati/Wali Kota</button>
-                      <button type="button" class="btn-sm btn-dark" data-appoint="gubernur">Tunjuk Gubernur</button>
+                    <p class="section-note" style="margin-bottom:8px"><strong>Hak Ketua Umum (${state.nextElectionYear}):</strong> Presiden & Gubernur (38 provinsi) bisa <em>ditunjuk langsung</em> atau dari <em>rekomendasi kader</em>. Wali Kota/Bupati berdasarkan <em>rekomendasi anggota</em>.</p>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
                       <button type="button" class="btn-sm btn-primary" data-appoint="presiden">Tunjuk Presiden</button>
+                      <button type="button" class="btn-sm btn-dark" data-appoint="gubernur">Atur 38 Gubernur (${govCount}/38)</button>
+                      <button type="button" class="btn-sm btn-outline" id="btn-gen-reqs">Muat Pengajuan Baru</button>
                     </div>
-                  </div>
-                ` : ''}
+                    <div style="font-size:0.74rem;color:var(--text-muted);margin-bottom:8px">
+                      <strong>Capres:</strong> ${nom.president ? `${nom.president.name} (${nom.president.source === 'rekomendasi' ? 'Rekom.' : 'Tunjuk'} · ${nom.president.chance}%)` : 'Belum diusung'} ·
+                      <strong>Cagub:</strong> ${govCount}/38 prov ·
+                      <strong>Wali Kota/Bupati:</strong> ${(nom.mayors || []).length} disetujui
+                    </div>
+                    ${reqs.length > 0 ? `
+                      <div style="font-size:0.76rem;font-weight:800;margin:8px 0 4px">Pengajuan & Rekomendasi Kader (${reqs.length})</div>
+                      <div class="item-list">
+                        ${reqs.map(r => {
+                          const pv = r.provCode ? PROVINCES.find(p => p.code === r.provCode) : null;
+                          const label = r.type === 'president' ? 'Capres RI' : (r.type === 'governor' ? `Cagub ${pv ? pv.name : r.provCode}` : `Wali Kota/Bupati ${r.city}`);
+                          return `<div class="action-row" style="padding:8px 10px">
+                            <div class="action-row-main">
+                              <div class="action-row-title" style="font-size:0.78rem">${r.name} <span class="tag">${label}</span></div>
+                              <div class="action-row-desc" style="font-size:0.7rem">Populer ${r.pop} · Integritas ${r.integ} · Peluang ${r.chance}%</div>
+                            </div>
+                            <div style="display:flex;gap:4px">
+                              <button type="button" class="btn-sm btn-primary" data-req-ok="${r.id}">Setujui</button>
+                              <button type="button" class="btn-sm btn-outline" data-req-no="${r.id}">Tolak</button>
+                            </div>
+                          </div>`;
+                        }).join('')}
+                      </div>
+                    ` : '<p class="section-note">Semua pengajuan kader sudah diproses. Klik Muat Pengajuan Baru untuk melihat aspirasi kader lainnya.</p>'}
+                    ${(nom.mayors && nom.mayors.length > 0) ? `
+                      <div style="font-size:0.73rem;color:var(--text-muted);margin-top:8px"><strong>Wali Kota/Bupati disetujui:</strong> ${nom.mayors.map(m => `${m.name} (${m.city})`).join(', ')}</div>
+                    ` : ''}
+                  </div>`;
+                })() : ''}
               </div>
             ` : `
               <div class="card">
@@ -4103,7 +4403,8 @@
                   ${myP ? `${myP.id} ${fmtPct(selStat.val)}% (nasional ${fmtPct(myShareNat)}%), perkiraan ${selStat.estSeats} dari ${selStat.seats} kursi DPR dapil ini.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${fmtPct(selData.topPct)}%).`}
                   ${selProv.code === state.provCode ? ' Kampung halamanmu.' : ''}
                 </div>
-                <div style="margin-top:8px;display:flex;justify-content:flex-end">
+                <div style="margin-top:8px;display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap">
+                  ${isKetum ? `<button type="button" class="btn-sm btn-dark" data-appoint-gov="${selProv.code}">Atur Cagub ${selProv.code}</button>` : ''}
                   <button type="button" class="btn-sm btn-primary" id="btn-safari-prov" ${!state.party || state.timeLeft <= 0 ? 'disabled' : ''}>Safari ke ${selProv.code} (Rp 100 jt)</button>
                 </div>
               </div>
@@ -4160,7 +4461,22 @@
           const isOpen = state.year === state.nextElectionYear;
           const retiredPres = state.hasBeenPresident && !state.office;
           const ac = state.activeCampaign;
+          const ler = state.lastElectionResult;
           body = `
+            ${ler ? `
+              <div class="card" style="border:1.5px solid var(--border);background:var(--bg-subtle)">
+                <div class="card-header">
+                  <div>
+                    <h3 class="card-title">Hasil Pemilu Terakhir (${ler.year})</h3>
+                    <p class="card-subtitle">Presiden terpilih: <strong>${ler.presidentWinner.name}</strong> (${getPartyById(ler.presidentWinner.partyId).id} · ${ler.presidentWinner.pct}%)${ler.presidentWinner.fromMyParty ? ' — Partaimu menang!' : ''}</p>
+                  </div>
+                </div>
+                <div style="font-size:0.76rem;line-height:1.5;color:var(--text)">
+                  <div><strong>Gubernur (38 Prov):</strong> ${ler.govSummary.nominated > 0 ? `Partaimu menang ${ler.govSummary.partyWins} dari ${ler.govSummary.nominated} provinsi yang diusung.` : 'Partaimu tidak mengusung Cagub (38 gubernur terpilih dari partai lain).'}</div>
+                  <div><strong>Wali Kota/Bupati:</strong> ${ler.mayorSummary.nominated > 0 ? `Menang ${ler.mayorSummary.partyWins} dari ${ler.mayorSummary.nominated} rekomendasi.` : 'Tidak ada rekomendasi yang diusung partaimu.'}</div>
+                  <div style="margin-top:4px;color:var(--text-muted)">3 Besar Nasional: ${(ler.topParties || []).map(t => `${t.id} (${fmtPct(t.share)}% · ${t.govCount} Gub)`).join(' · ')}</div>
+                </div>
+              </div>` : ''}
             ${ac ? `
               <div class="card" style="border:2px solid var(--gold);background:var(--gold-soft)">
                 <div class="card-header">
@@ -4539,6 +4855,11 @@
         mc.querySelectorAll('[data-join-party]').forEach(b => b.addEventListener('click', () => joinParty(b.dataset.joinParty)));
         mc.querySelectorAll('[data-coal]').forEach(b => b.addEventListener('click', () => lobbyCoalition(b.dataset.coal)));
         mc.querySelectorAll('[data-appoint]').forEach(b => b.addEventListener('click', () => appointExecutiveCandidate(b.dataset.appoint)));
+        mc.querySelectorAll('[data-appoint-gov]').forEach(b => b.addEventListener('click', () => appointGovernorForProv(b.dataset.appointGov)));
+        mc.querySelectorAll('[data-req-ok]').forEach(b => b.addEventListener('click', () => approvePartyRequest(b.dataset.reqOk)));
+        mc.querySelectorAll('[data-req-no]').forEach(b => b.addEventListener('click', () => rejectPartyRequest(b.dataset.reqNo)));
+        const genReqBtn = document.getElementById('btn-gen-reqs');
+        if (genReqBtn) genReqBtn.addEventListener('click', () => { generatePartyRequests(true); sfx.click(); showToast('Pengajuan kader baru ditambahkan.'); render(); saveGame(); });
         mc.querySelectorAll('[data-prov]').forEach(b => b.addEventListener('click', () => { state.selectedProv = b.dataset.prov; sfx.click(); render(); }));
         mc.querySelectorAll('[data-run]').forEach(b => b.addEventListener('click', () => runElection(b.dataset.run)));
         mc.querySelectorAll('[data-gov]').forEach(b => b.addEventListener('click', () => govAction(b.dataset.gov)));
