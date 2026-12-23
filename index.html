@@ -575,35 +575,63 @@
     .istana-title { font-size: 0.98rem; font-weight: 800; margin: 0; }
     .istana-sub { font-size: 0.75rem; color: rgba(255, 244, 224, 0.88); margin: 2px 0 0; }
 
-    /* 38 Province Grid */
+    /* 38 Province Cartogram Tile Map */
+    .prov-map-scroll {
+      overflow-x: auto;
+      padding: 4px 0 6px;
+      -webkit-overflow-scrolling: touch;
+    }
     .prov-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-      gap: 5px;
-      margin-top: 8px;
+      grid-template-columns: repeat(15, minmax(36px, 1fr));
+      grid-template-rows: repeat(6, 36px);
+      gap: 3px;
+      min-width: 560px;
+      margin-top: 6px;
     }
     .prov-tile {
-      border-radius: 8px;
-      padding: 6px 4px;
+      border-radius: 6px;
+      padding: 2px;
       text-align: center;
       color: #FFF;
-      font-size: 0.66rem;
-      font-weight: 700;
-      line-height: 1.15;
+      font-size: 0.62rem;
+      font-weight: 800;
+      line-height: 1.05;
       border: 2px solid transparent;
-      transition: transform 0.1s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
     }
+    .prov-tile:hover { transform: scale(1.06); z-index: 2; }
     .prov-tile.selected {
       border-color: #261A14;
-      transform: scale(1.04);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      transform: scale(1.08);
+      z-index: 3;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
     .prov-tile small {
       display: block;
-      font-size: 0.6rem;
-      font-weight: 500;
-      opacity: 0.9;
+      font-size: 0.48rem;
+      font-weight: 600;
+      opacity: 0.92;
       margin-top: 1px;
+      letter-spacing: -0.02em;
+    }
+    .party-breakdown {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 10px;
+      margin-top: 8px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    .pb-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
     }
 
     /* Timeline Log */
@@ -999,44 +1027,44 @@
 
       // ---------- MASTER DATA ----------
       const PROVINCES = [
-        { code: 'AC', name: 'Aceh', cities: ['Kota Banda Aceh', 'Kabupaten Aceh Besar'] },
-        { code: 'SU', name: 'Sumatera Utara', cities: ['Kota Medan', 'Kabupaten Deli Serdang'] },
-        { code: 'SB', name: 'Sumatera Barat', cities: ['Kota Padang', 'Kota Bukittinggi'] },
-        { code: 'RI', name: 'Riau', cities: ['Kota Pekanbaru', 'Kabupaten Kampar'] },
-        { code: 'KR', name: 'Kepulauan Riau', cities: ['Kota Batam', 'Kota Tanjungpinang'] },
-        { code: 'JA', name: 'Jambi', cities: ['Kota Jambi', 'Kabupaten Muaro Jambi'] },
-        { code: 'SS', name: 'Sumatera Selatan', cities: ['Kota Palembang', 'Kabupaten Banyuasin'] },
-        { code: 'BB', name: 'Kep. Bangka Belitung', cities: ['Kota Pangkalpinang', 'Kabupaten Belitung'] },
-        { code: 'BE', name: 'Bengkulu', cities: ['Kota Bengkulu', 'Kabupaten Rejang Lebong'] },
-        { code: 'LA', name: 'Lampung', cities: ['Kota Bandar Lampung', 'Kabupaten Lampung Selatan'] },
-        { code: 'JK', name: 'DKI Jakarta', cities: ['Jakarta Selatan', 'Jakarta Pusat'] },
-        { code: 'JB', name: 'Jawa Barat', cities: ['Kota Bandung', 'Kota Bogor'] },
-        { code: 'BT', name: 'Banten', cities: ['Kota Tangerang Selatan', 'Kota Serang'] },
-        { code: 'JT', name: 'Jawa Tengah', cities: ['Kota Semarang', 'Kabupaten Banyumas'] },
-        { code: 'YO', name: 'DI Yogyakarta', cities: ['Kota Yogyakarta', 'Kabupaten Sleman'] },
-        { code: 'JI', name: 'Jawa Timur', cities: ['Kota Surabaya', 'Kota Malang'] },
-        { code: 'BA', name: 'Bali', cities: ['Kota Denpasar', 'Kabupaten Badung'] },
-        { code: 'NB', name: 'Nusa Tenggara Barat', cities: ['Kota Mataram', 'Kabupaten Lombok Barat'] },
-        { code: 'NT', name: 'Nusa Tenggara Timur', cities: ['Kota Kupang', 'Kabupaten Manggarai Barat'] },
-        { code: 'KB', name: 'Kalimantan Barat', cities: ['Kota Pontianak', 'Kabupaten Kubu Raya'] },
-        { code: 'KT', name: 'Kalimantan Tengah', cities: ['Kota Palangka Raya', 'Kabupaten Kotawaringin Timur'] },
-        { code: 'KS', name: 'Kalimantan Selatan', cities: ['Kota Banjarmasin', 'Kota Banjarbaru'] },
-        { code: 'KI', name: 'Kalimantan Timur', cities: ['Kota Samarinda', 'Kota Balikpapan'] },
-        { code: 'KU', name: 'Kalimantan Utara', cities: ['Kota Tarakan', 'Kabupaten Bulungan'] },
-        { code: 'SA', name: 'Sulawesi Utara', cities: ['Kota Manado', 'Kabupaten Minahasa'] },
-        { code: 'GO', name: 'Gorontalo', cities: ['Kota Gorontalo', 'Kabupaten Bone Bolango'] },
-        { code: 'ST', name: 'Sulawesi Tengah', cities: ['Kota Palu', 'Kabupaten Donggala'] },
-        { code: 'SR', name: 'Sulawesi Barat', cities: ['Kota Mamuju', 'Kabupaten Polewali Mandar'] },
-        { code: 'SN', name: 'Sulawesi Selatan', cities: ['Kota Makassar', 'Kabupaten Gowa'] },
-        { code: 'SG', name: 'Sulawesi Tenggara', cities: ['Kota Kendari', 'Kabupaten Konawe'] },
-        { code: 'MA', name: 'Maluku', cities: ['Kota Ambon', 'Kabupaten Maluku Tengah'] },
-        { code: 'MU', name: 'Maluku Utara', cities: ['Kota Ternate', 'Kota Tidore Kepulauan'] },
-        { code: 'PA', name: 'Papua', cities: ['Kota Jayapura', 'Kabupaten Jayapura'] },
-        { code: 'PB', name: 'Papua Barat', cities: ['Kabupaten Manokwari', 'Kabupaten Fakfak'] },
-        { code: 'PD', name: 'Papua Barat Daya', cities: ['Kota Sorong', 'Kabupaten Raja Ampat'] },
-        { code: 'PT', name: 'Papua Tengah', cities: ['Kabupaten Nabire', 'Kabupaten Mimika'] },
-        { code: 'PE', name: 'Papua Pegunungan', cities: ['Kabupaten Jayawijaya', 'Kabupaten Yahukimo'] },
-        { code: 'PS', name: 'Papua Selatan', cities: ['Kabupaten Merauke', 'Kabupaten Boven Digoel'] }
+        { code: 'AC', r: 1, c: 1, name: 'Aceh', cities: ['Kota Banda Aceh', 'Kabupaten Aceh Besar', 'Kota Sabang', 'Kota Lhokseumawe', 'Kota Langsa', 'Kota Subulussalam', 'Kabupaten Pidie', 'Kabupaten Bireuen', 'Kabupaten Aceh Utara', 'Kabupaten Aceh Tengah', 'Kabupaten Aceh Barat', 'Kabupaten Aceh Selatan'] },
+        { code: 'SU', r: 2, c: 1, name: 'Sumatera Utara', cities: ['Kota Medan', 'Kabupaten Deli Serdang', 'Kota Binjai', 'Kota Pematangsiantar', 'Kota Tebing Tinggi', 'Kota Tanjungbalai', 'Kota Sibolga', 'Kota Padangsidimpuan', 'Kabupaten Langkat', 'Kabupaten Karo', 'Kabupaten Simalungun', 'Kabupaten Asahan'] },
+        { code: 'SB', r: 3, c: 1, name: 'Sumatera Barat', cities: ['Kota Padang', 'Kota Bukittinggi', 'Kota Payakumbuh', 'Kota Padang Panjang', 'Kota Solok', 'Kota Sawahlunto', 'Kota Pariaman', 'Kabupaten Agam', 'Kabupaten Tanah Datar', 'Kabupaten Lima Puluh Kota', 'Kabupaten Pesisir Selatan', 'Kabupaten Pasaman'] },
+        { code: 'RI', r: 2, c: 2, name: 'Riau', cities: ['Kota Pekanbaru', 'Kabupaten Kampar', 'Kota Dumai', 'Kabupaten Siak', 'Kabupaten Bengkalis', 'Kabupaten Pelalawan', 'Kabupaten Rokan Hulu', 'Kabupaten Rokan Hilir', 'Kabupaten Indragiri Hulu', 'Kabupaten Indragiri Hilir', 'Kabupaten Kuantan Singingi', 'Kabupaten Kepulauan Meranti'] },
+        { code: 'KR', r: 2, c: 3, name: 'Kepulauan Riau', cities: ['Kota Batam', 'Kota Tanjungpinang', 'Kabupaten Bintan', 'Kabupaten Karimun', 'Kabupaten Natuna', 'Kabupaten Lingga', 'Kabupaten Kepulauan Anambas', 'Kecamatan Nongsa', 'Kecamatan Sekupang', 'Kecamatan Batam Kota', 'Kecamatan Lubuk Baja', 'Kecamatan Bengkong'] },
+        { code: 'JA', r: 3, c: 2, name: 'Jambi', cities: ['Kota Jambi', 'Kabupaten Muaro Jambi', 'Kota Sungai Penuh', 'Kabupaten Kerinci', 'Kabupaten Bungo', 'Kabupaten Tebo', 'Kabupaten Merangin', 'Kabupaten Sarolangun', 'Kabupaten Batanghari', 'Kabupaten Tanjung Jabung Barat', 'Kabupaten Tanjung Jabung Timur', 'Kecamatan Jambi Timur'] },
+        { code: 'BE', r: 4, c: 1, name: 'Bengkulu', cities: ['Kota Bengkulu', 'Kabupaten Rejang Lebong', 'Kabupaten Bengkulu Utara', 'Kabupaten Bengkulu Selatan', 'Kabupaten Bengkulu Tengah', 'Kabupaten Seluma', 'Kabupaten Kaur', 'Kabupaten Kepahiang', 'Kabupaten Lebong', 'Kabupaten Mukomuko', 'Kecamatan Ratu Agung', 'Kecamatan Selebar'] },
+        { code: 'SS', r: 4, c: 2, name: 'Sumatera Selatan', cities: ['Kota Palembang', 'Kabupaten Banyuasin', 'Kota Prabumulih', 'Kota Lubuklinggau', 'Kota Pagar Alam', 'Kabupaten Ogan Ilir', 'Kabupaten Ogan Komering Ilir', 'Kabupaten Muara Enim', 'Kabupaten Lahat', 'Kabupaten Musi Banyuasin', 'Kabupaten Musi Rawas', 'Kabupaten Empat Lawang'] },
+        { code: 'BB', r: 4, c: 3, name: 'Kep. Bangka Belitung', cities: ['Kota Pangkalpinang', 'Kabupaten Belitung', 'Kabupaten Bangka', 'Kabupaten Bangka Barat', 'Kabupaten Bangka Tengah', 'Kabupaten Bangka Selatan', 'Kabupaten Belitung Timur', 'Kecamatan Gerunggang', 'Kecamatan Bukitintan', 'Kecamatan Rangkui', 'Kecamatan Sungailiat', 'Kecamatan Tanjungpandan'] },
+        { code: 'LA', r: 5, c: 2, name: 'Lampung', cities: ['Kota Bandar Lampung', 'Kabupaten Lampung Selatan', 'Kota Metro', 'Kabupaten Lampung Tengah', 'Kabupaten Lampung Timur', 'Kabupaten Lampung Utara', 'Kabupaten Lampung Barat', 'Kabupaten Tanggamus', 'Kabupaten Pringsewu', 'Kabupaten Pesawaran', 'Kabupaten Way Kanan', 'Kabupaten Tulang Bawang'] },
+        { code: 'BT', r: 6, c: 2, name: 'Banten', cities: ['Kota Tangerang Selatan', 'Kota Serang', 'Kota Tangerang', 'Kota Cilegon', 'Kabupaten Tangerang', 'Kabupaten Serang', 'Kabupaten Pandeglang', 'Kabupaten Lebak', 'Kecamatan Ciputat', 'Kecamatan Pamulang', 'Kecamatan BSD Serpong', 'Kecamatan Karawaci'] },
+        { code: 'JK', r: 5, c: 3, name: 'DKI Jakarta', cities: ['Jakarta Selatan', 'Jakarta Pusat', 'Jakarta Barat', 'Jakarta Timur', 'Jakarta Utara', 'Kabupaten Kepulauan Seribu', 'Kecamatan Tebet', 'Kecamatan Kebayoran Baru', 'Kecamatan Setiabudi', 'Kecamatan Menteng', 'Kecamatan Kemayoran', 'Kecamatan Kelapa Gading'] },
+        { code: 'JB', r: 6, c: 3, name: 'Jawa Barat', cities: ['Kota Bandung', 'Kota Bogor', 'Kota Bekasi', 'Kota Depok', 'Kota Cimahi', 'Kota Cirebon', 'Kota Sukabumi', 'Kota Tasikmalaya', 'Kota Banjar', 'Kabupaten Bandung', 'Kabupaten Karawang', 'Kabupaten Garut'] },
+        { code: 'JT', r: 6, c: 4, name: 'Jawa Tengah', cities: ['Kota Semarang', 'Kabupaten Banyumas', 'Kabupaten Pati', 'Kota Surakarta', 'Kota Magelang', 'Kota Salatiga', 'Kota Pekalongan', 'Kota Tegal', 'Kabupaten Kudus', 'Kabupaten Jepara', 'Kabupaten Cilacap', 'Kabupaten Klaten'] },
+        { code: 'YO', r: 6, c: 5, name: 'DI Yogyakarta', cities: ['Kota Yogyakarta', 'Kabupaten Sleman', 'Kabupaten Bantul', 'Kabupaten Kulon Progo', 'Kabupaten Gunungkidul', 'Kecamatan Depok', 'Kecamatan Mlati', 'Kecamatan Ngaglik', 'Kecamatan Kalasan', 'Kecamatan Kotagede', 'Kecamatan Gondokusuman', 'Kecamatan Wates'] },
+        { code: 'JI', r: 6, c: 6, name: 'Jawa Timur', cities: ['Kota Surabaya', 'Kota Malang', 'Kota Batu', 'Kota Kediri', 'Kota Blitar', 'Kota Madiun', 'Kota Mojokerto', 'Kota Pasuruan', 'Kota Probolinggo', 'Kabupaten Sidoarjo', 'Kabupaten Gresik', 'Kabupaten Banyuwangi'] },
+        { code: 'BA', r: 6, c: 7, name: 'Bali', cities: ['Kota Denpasar', 'Kabupaten Badung', 'Kabupaten Gianyar', 'Kabupaten Tabanan', 'Kabupaten Buleleng', 'Kabupaten Karangasem', 'Kabupaten Klungkung', 'Kabupaten Bangli', 'Kabupaten Jembrana', 'Kecamatan Kuta', 'Kecamatan Ubud', 'Kecamatan Sanur'] },
+        { code: 'NB', r: 6, c: 8, name: 'Nusa Tenggara Barat', cities: ['Kota Mataram', 'Kabupaten Lombok Barat', 'Kota Bima', 'Kabupaten Lombok Tengah', 'Kabupaten Lombok Timur', 'Kabupaten Lombok Utara', 'Kabupaten Sumbawa', 'Kabupaten Sumbawa Barat', 'Kabupaten Dompu', 'Kabupaten Bima', 'Kecamatan Senggigi', 'Kecamatan Praya'] },
+        { code: 'NT', r: 6, c: 9, name: 'Nusa Tenggara Timur', cities: ['Kota Kupang', 'Kabupaten Manggarai Barat', 'Kabupaten Manggarai', 'Kabupaten Ende', 'Kabupaten Sikka', 'Kabupaten Flores Timur', 'Kabupaten Sumba Timur', 'Kabupaten Sumba Barat', 'Kabupaten Belu', 'Kabupaten Timor Tengah Utara', 'Kabupaten Timor Tengah Selatan', 'Kabupaten Alor'] },
+        { code: 'KB', r: 3, c: 5, name: 'Kalimantan Barat', cities: ['Kota Pontianak', 'Kabupaten Kubu Raya', 'Kota Singkawang', 'Kabupaten Sambas', 'Kabupaten Mempawah', 'Kabupaten Sanggau', 'Kabupaten Sintang', 'Kabupaten Ketapang', 'Kabupaten Kapuas Hulu', 'Kabupaten Landak', 'Kabupaten Melawi', 'Kabupaten Bengkayang'] },
+        { code: 'KT', r: 3, c: 6, name: 'Kalimantan Tengah', cities: ['Kota Palangka Raya', 'Kabupaten Kotawaringin Timur', 'Kabupaten Kotawaringin Barat', 'Kabupaten Kapuas', 'Kabupaten Barito Utara', 'Kabupaten Barito Selatan', 'Kabupaten Katingan', 'Kabupaten Pulang Pisau', 'Kabupaten Seruyan', 'Kabupaten Lamandau', 'Kabupaten Sukamara', 'Kabupaten Murung Raya'] },
+        { code: 'KS', r: 4, c: 6, name: 'Kalimantan Selatan', cities: ['Kota Banjarmasin', 'Kota Banjarbaru', 'Kabupaten Banjar', 'Kabupaten Tanah Laut', 'Kabupaten Tanah Bumbu', 'Kabupaten Kotabaru', 'Kabupaten Barito Kuala', 'Kabupaten Tapin', 'Kabupaten Hulu Sungai Selatan', 'Kabupaten Hulu Sungai Tengah', 'Kabupaten Hulu Sungai Utara', 'Kabupaten Tabalong'] },
+        { code: 'KI', r: 3, c: 7, name: 'Kalimantan Timur', cities: ['Kota Samarinda', 'Kota Balikpapan', 'Kota Bontang', 'Kabupaten Kutai Kartanegara', 'Kabupaten Kutai Timur', 'Kabupaten Kutai Barat', 'Kabupaten Berau', 'Kabupaten Paser', 'Kabupaten Penajam Paser Utara', 'Kabupaten Mahakam Ulu', 'Kecamatan Tenggarong', 'Kecamatan Sangatta'] },
+        { code: 'KU', r: 2, c: 7, name: 'Kalimantan Utara', cities: ['Kota Tarakan', 'Kabupaten Bulungan', 'Kabupaten Nunukan', 'Kabupaten Malinau', 'Kabupaten Tana Tidung', 'Kecamatan Tanjung Selor', 'Kecamatan Sebatik', 'Kecamatan Bunyu', 'Kecamatan Krayan', 'Kecamatan Tarakan Barat', 'Kecamatan Tarakan Tengah', 'Kecamatan Tarakan Timur'] },
+        { code: 'SA', r: 2, c: 9, name: 'Sulawesi Utara', cities: ['Kota Manado', 'Kabupaten Minahasa', 'Kota Bitung', 'Kota Tomohon', 'Kota Kotamobagu', 'Kabupaten Minahasa Utara', 'Kabupaten Minahasa Selatan', 'Kabupaten Minahasa Tenggara', 'Kabupaten Bolaang Mongondow', 'Kabupaten Kepulauan Sangihe', 'Kabupaten Kepulauan Talaud', 'Kabupaten Kepulauan Siau'] },
+        { code: 'GO', r: 2, c: 8, name: 'Gorontalo', cities: ['Kota Gorontalo', 'Kabupaten Bone Bolango', 'Kabupaten Gorontalo', 'Kabupaten Gorontalo Utara', 'Kabupaten Boalemo', 'Kabupaten Pohuwato', 'Kecamatan Limboto', 'Kecamatan Marisa', 'Kecamatan Tilamuta', 'Kecamatan Kwandang', 'Kecamatan Suwawa', 'Kecamatan Telaga'] },
+        { code: 'ST', r: 3, c: 8, name: 'Sulawesi Tengah', cities: ['Kota Palu', 'Kabupaten Donggala', 'Kabupaten Sigi', 'Kabupaten Parigi Moutong', 'Kabupaten Poso', 'Kabupaten Tolitoli', 'Kabupaten Buol', 'Kabupaten Morowali', 'Kabupaten Morowali Utara', 'Kabupaten Banggai', 'Kabupaten Banggai Kepulauan', 'Kabupaten Tojo Una-Una'] },
+        { code: 'SR', r: 3, c: 9, name: 'Sulawesi Barat', cities: ['Kota Mamuju', 'Kabupaten Polewali Mandar', 'Kabupaten Majene', 'Kabupaten Mamasa', 'Kabupaten Pasangkayu', 'Kabupaten Mamuju Tengah', 'Kecamatan Simboro', 'Kecamatan Wonomulyo', 'Kecamatan Banggae', 'Kecamatan Tinambung', 'Kecamatan Kalukku', 'Kecamatan Topoyo'] },
+        { code: 'SN', r: 4, c: 8, name: 'Sulawesi Selatan', cities: ['Kota Makassar', 'Kabupaten Gowa', 'Kota Parepare', 'Kota Palopo', 'Kabupaten Maros', 'Kabupaten Pangkep', 'Kabupaten Bone', 'Kabupaten Bulukumba', 'Kabupaten Wajo', 'Kabupaten Sinjai', 'Kabupaten Tana Toraja', 'Kabupaten Toraja Utara'] },
+        { code: 'SG', r: 4, c: 9, name: 'Sulawesi Tenggara', cities: ['Kota Kendari', 'Kabupaten Konawe', 'Kota Baubau', 'Kabupaten Konawe Selatan', 'Kabupaten Konawe Utara', 'Kabupaten Kolaka', 'Kabupaten Kolaka Utara', 'Kabupaten Muna', 'Kabupaten Buton', 'Kabupaten Buton Utara', 'Kabupaten Wakatobi', 'Kabupaten Bombana'] },
+        { code: 'MU', r: 2, c: 11, name: 'Maluku Utara', cities: ['Kota Ternate', 'Kota Tidore Kepulauan', 'Kabupaten Halmahera Barat', 'Kabupaten Halmahera Utara', 'Kabupaten Halmahera Tengah', 'Kabupaten Halmahera Selatan', 'Kabupaten Halmahera Timur', 'Kabupaten Kepulauan Sula', 'Kabupaten Pulau Morotai', 'Kabupaten Pulau Taliabu', 'Kecamatan Tobelo', 'Kecamatan Jailolo'] },
+        { code: 'MA', r: 4, c: 11, name: 'Maluku', cities: ['Kota Ambon', 'Kabupaten Maluku Tengah', 'Kota Tual', 'Kabupaten Maluku Tenggara', 'Kabupaten Maluku Barat Daya', 'Kabupaten Buru', 'Kabupaten Buru Selatan', 'Kabupaten Seram Bagian Barat', 'Kabupaten Seram Bagian Timur', 'Kabupaten Kepulauan Aru', 'Kabupaten Kepulauan Tanimbar', 'Kecamatan Masohi'] },
+        { code: 'PD', r: 2, c: 12, name: 'Papua Barat Daya', cities: ['Kota Sorong', 'Kabupaten Raja Ampat', 'Kabupaten Sorong', 'Kabupaten Sorong Selatan', 'Kabupaten Maybrat', 'Kabupaten Tambrauw', 'Kecamatan Waisai', 'Kecamatan Aimas', 'Kecamatan Teminabuan', 'Kecamatan Sorong Timur', 'Kecamatan Sorong Barat', 'Kecamatan Klaurung'] },
+        { code: 'PB', r: 3, c: 12, name: 'Papua Barat', cities: ['Kabupaten Manokwari', 'Kabupaten Fakfak', 'Kabupaten Kaimana', 'Kabupaten Teluk Bintuni', 'Kabupaten Teluk Wondama', 'Kabupaten Manokwari Selatan', 'Kabupaten Pegunungan Arfak', 'Kecamatan Ransiki', 'Kecamatan Wasior', 'Kecamatan Bintuni', 'Kecamatan Kokas', 'Kecamatan Anggi'] },
+        { code: 'PT', r: 4, c: 13, name: 'Papua Tengah', cities: ['Kabupaten Nabire', 'Kabupaten Mimika', 'Kabupaten Paniai', 'Kabupaten Dogiyai', 'Kabupaten Deiyai', 'Kabupaten Intan Jaya', 'Kabupaten Puncak', 'Kabupaten Puncak Jaya', 'Kecamatan Timika', 'Kecamatan Kuala Kencana', 'Kecamatan Tembagapura', 'Kecamatan Mulia'] },
+        { code: 'PA', r: 2, c: 14, name: 'Papua', cities: ['Kota Jayapura', 'Kabupaten Jayapura', 'Kabupaten Keerom', 'Kabupaten Sarmi', 'Kabupaten Mamberamo Raya', 'Kabupaten Biak Numfor', 'Kabupaten Supiori', 'Kabupaten Kepulauan Yapen', 'Kabupaten Waropen', 'Kecamatan Sentani', 'Kecamatan Abepura', 'Kecamatan Heram'] },
+        { code: 'PE', r: 3, c: 14, name: 'Papua Pegunungan', cities: ['Kabupaten Jayawijaya', 'Kabupaten Yahukimo', 'Kabupaten Tolikara', 'Kabupaten Lanny Jaya', 'Kabupaten Mamberamo Tengah', 'Kabupaten Yalimo', 'Kabupaten Nduga', 'Kabupaten Pegunungan Bintang', 'Kecamatan Wamena', 'Kecamatan Dekai', 'Kecamatan Karubaga', 'Kecamatan Oksibil'] },
+        { code: 'PS', r: 4, c: 14, name: 'Papua Selatan', cities: ['Kabupaten Merauke', 'Kabupaten Boven Digoel', 'Kabupaten Mappi', 'Kabupaten Asmat', 'Kecamatan Kurik', 'Kecamatan Semangga', 'Kecamatan Tanah Miring', 'Kecamatan Tanah Merah', 'Kecamatan Kepi', 'Kecamatan Agats', 'Kecamatan Okaba', 'Kecamatan Sota'] }
       ];
 
       const PARTIES = [
@@ -1282,6 +1310,10 @@
           customParty: null,
           office: null, // { id, title, level, term, yearInTerm, approval, budget, salaryMo, campaignBoost }
           presidentTerms: 0,
+          hasBeenPresident: false,
+          presidentPensionMo: 0,
+          coalitionIds: [],
+          endorsedHistory: [],
           currentPresident: { name: 'Lukman Purnomo', partyId: 'PGR' },
           nextElectionYear: 2029,
           inJailYears: 0,
@@ -1376,6 +1408,19 @@
           state.prosecutor ||
           state.institution
         );
+      }
+      function isExecOffice(off) {
+        return !!(off && ['bupati', 'gubernur', 'presiden'].includes(off.id));
+      }
+      function isLegOffice(off) {
+        return !!(off && ['dprd_kab', 'dprd_prov', 'dpd', 'dpr'].includes(off.id));
+      }
+      function getMaxTimeSlots() {
+        if (state && state.office) return 5;
+        if (state.age <= 3) return 2;
+        if (state.age <= 12) return 3;
+        if (state.age <= 17) return 4;
+        return 5;
       }
 
       function getPartyById(id) {
@@ -1672,6 +1717,10 @@
       function lobbyPartyUp() {
         if (!state.party) return;
         if (state.party.rankIdx >= PARTY_RANKS.length - 1) return showToast('Sudah mencapai puncak: Ketua Umum!');
+        if (state.party.rankIdx === 4) {
+          openMunasModal();
+          return;
+        }
         if (!spendTime(1)) return;
         const traitBonus = state.traitId === 'Supel' ? 4 : (state.traitId === 'Ambisius' ? 5 : 0);
         const chance = Math.min(92, 32 + state.stats.karisma * 0.35 + state.network * 0.4 + traitBonus);
@@ -1688,6 +1737,121 @@
         }
         render();
         saveGame();
+      }
+
+      function openMunasModal() {
+        if (!state.party || state.party.rankIdx !== 4) return;
+        openModal(
+          `Munas ${state.party.name}`,
+          `Saatnya merebut kursi <strong>Ketua Umum</strong> melalui Musyawarah Nasional (Munas). Pilih strategimu:`,
+          [
+            {
+              label: 'Aklamasi & Lobi Pemilik Suara DPD',
+              sub: 'Gunakan 1 slot waktu · Peluang berbasis Jaringan & Karisma',
+              onClick: () => runMunas(0, 2, 0)
+            },
+            {
+              label: 'Kampanye Gagasan Terbuka (Rp 500 jt)',
+              sub: 'Biaya Rp 500 jt · Peluang +14%, +Integritas',
+              disabled: state.cash < 500000000,
+              onClick: () => { state.cash -= 500000000; runMunas(14, 4, 0); }
+            },
+            {
+              label: 'Politik Uang Munas (Rp 2 M)',
+              sub: 'Biaya Rp 2 M · Peluang +28%, Integritas -12, Risiko KPK +20',
+              disabled: state.cash < 2000000000,
+              onClick: () => { state.cash -= 2000000000; runMunas(28, -12, 20); }
+            },
+            { label: 'Batal' }
+          ]
+        );
+      }
+
+      function runMunas(boost, intDelta, kpkDelta) {
+        if (!spendTime(1)) return;
+        adjustStat('integritas', intDelta);
+        state.kpkRisk = clamp(state.kpkRisk + kpkDelta);
+        const chance = clamp(32 + state.stats.karisma * 0.3 + state.network * 0.35 + boost, 15, 95);
+        if (rand(1, 100) <= chance) {
+          state.party.rankIdx = 5;
+          adjustStat('populer', 8);
+          addLog(`MENANG MUNAS! Resmi terpilih sebagai Ketua Umum ${state.party.name}!`, 'good');
+          sfx.good();
+          openModal('Selamat, Ketua Umum!', `Kamu resmi memenangkan Munas dan memimpin <strong>${state.party.name}</strong>. Kini kamu bisa menunjuk perwakilan partai untuk pemilu eksekutif!`, [{ label: 'Siap memimpin' }]);
+        } else {
+          sfx.bad();
+          addLog(`Kalah dalam pemilihan Ketua Umum di Munas ${state.party.name}.`, 'bad');
+          openModal('Belum Terpilih', `Dukungan suara DPD/DPC di Munas belum cukup (peluang ~${chance}%). Perkuat jaringan dan coba lagi tahun depan.`, [{ label: 'Tutup' }]);
+        }
+      }
+
+      function lobbyCoalition(targetPartyId) {
+        if (!state.party) return showToast('Gabung partai dulu untuk melobi koalisi.');
+        if (targetPartyId === state.party.id) return;
+        state.coalitionIds = state.coalitionIds || [];
+        if (state.coalitionIds.includes(targetPartyId)) return showToast('Sudah tergabung dalam koalisi.');
+        if (!spendTime(1)) return;
+        const tp = getPartyById(targetPartyId);
+        const chance = clamp(36 + state.stats.karisma * 0.3 + state.network * 0.3 + (state.party.rankIdx * 5) + (state.traitId === 'Supel' ? 8 : 0), 20, 92);
+        if (rand(1, 100) <= chance) {
+          state.coalitionIds.push(targetPartyId);
+          addLog(`Berhasil merangkul ${tp.name} (${tp.id}) masuk ke dalam koalisi!`, 'good');
+          sfx.good();
+          showToast(`${tp.id} bergabung ke koalisi (+peluang pemilu).`);
+        } else {
+          sfx.bad();
+          showToast(`Lobi koalisi dengan ${tp.id} belum disepakati.`);
+        }
+        render();
+        saveGame();
+      }
+
+      function appointExecutiveCandidate(officeId) {
+        if (!state.party || state.party.rankIdx < 5) return showToast('Hanya Ketua Umum yang bisa menunjuk calon.');
+        const off = OFFICES.find(o => o.id === officeId);
+        if (!off) return;
+        const cands = [0, 1, 2].map(() => {
+          const g = Math.random() < 0.65 ? 'L' : 'P';
+          const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+          const pop = rand(38, 84);
+          const integ = rand(52, 92);
+          const ch = clamp(Math.round(pop * 0.55 + integ * 0.2 + (getPartyById(state.party.id).share || 6) * 0.8 + (state.coalitionIds || []).length * 4), 22, 90);
+          return { name: nm, pop, integ, chance: ch };
+        });
+        openModal(
+          `Tunjuk Calon ${off.title}`,
+          `Sebagai Ketua Umum <strong>${state.party.name}</strong>, pilih kader terbaik untuk mewakili partai maju sebagai <strong>${off.title}</strong>:`,
+          [
+            ...cands.map(c => ({
+              label: `${c.name}`,
+              sub: `Populer ${c.pop} · Integritas ${c.integ} · Est. peluang menang ${c.chance}%`,
+              onClick: () => resolveAppointedCandidate(off, c)
+            })),
+            { label: 'Batal' }
+          ]
+        );
+      }
+
+      function resolveAppointedCandidate(off, cand) {
+        if (!spendTime(1)) return;
+        const won = rand(1, 100) <= cand.chance;
+        state.endorsedHistory = state.endorsedHistory || [];
+        state.endorsedHistory.unshift({ year: state.year, office: off.title, name: cand.name, won });
+        if (won) {
+          state.network += 6;
+          adjustStat('populer', 4);
+          if (state.party) state.party.support = Math.min(45, +(Number(state.party.support || 5) + 1.5).toFixed(1));
+          if (off.id === 'presiden') {
+            state.currentPresident = { name: cand.name, partyId: state.party.id };
+          }
+          addLog(`Kader pilihanmu ${cand.name} (${state.party.name}) MENANG menjadi ${off.title}!`, 'good');
+          sfx.good();
+          openModal('Kader Terpilih!', `<strong>${cand.name}</strong> yang kamu usung berhasil memenangkan kursi <strong>${off.title}</strong>! Kekuatan dan jaringan partai meningkat.`, [{ label: 'Mantap!' }]);
+        } else {
+          addLog(`Kader pilihanmu ${cand.name} (${state.party.name}) kalah dalam pemilihan ${off.title}.`, 'bad');
+          sfx.bad();
+          openModal('Belum Menang', `<strong>${cand.name}</strong> belum berhasil merebut kursi <strong>${off.title}</strong> (peluang ${cand.chance}%). Perkuat koalisi untuk pemilihan berikutnya.`, [{ label: 'Evaluasi' }]);
+        }
       }
 
       function foundCustomParty() {
@@ -1710,6 +1874,7 @@
       function runElection(officeId) {
         const off = OFFICES.find(o => o.id === officeId);
         if (!off) return;
+        if (state.hasBeenPresident) return showToast('Sudah mencapai puncak karier sebagai Presiden RI (pensiun).');
         if (state.year !== state.nextElectionYear) return showToast(`Pendaftaran dibuka pada pemilu ${state.nextElectionYear}.`);
         if (state.age < off.minAge) return showToast(`Minimal usia ${off.minAge} tahun.`);
         if (EDU_RANK[state.edu.completed] < EDU_RANK['SMA']) return showToast('Semua jabatan politik minimal lulus SMA.');
@@ -1723,23 +1888,58 @@
           [
             {
               label: 'Kampanye Bersih & Blusukan',
-              sub: `Biaya ${fmtRp(off.campaignCost)} · +Integritas, peluang berbasis popularitas`,
-              onClick: () => resolveElection(off, off.campaignCost, 0, 2, 0)
+              sub: `Biaya ${fmtRp(off.campaignCost)} · +Integritas, lanjut ke Simulasi Debat Publik`,
+              onClick: () => openDebateModal(off, off.campaignCost, 0, 2, 0)
             },
             {
               label: 'Kampanye Masif & Iklan TV',
-              sub: `Biaya ${fmtRp(off.campaignCost * 1.5)} · Peluang +14%`,
+              sub: `Biaya ${fmtRp(off.campaignCost * 1.5)} · Peluang +14%, lanjut ke Simulasi Debat`,
               disabled: state.cash < off.campaignCost * 1.5,
-              onClick: () => resolveElection(off, off.campaignCost * 1.5, 14, 0, 0)
+              onClick: () => openDebateModal(off, off.campaignCost * 1.5, 14, 0, 0)
             },
             {
               label: 'Serangan Fajar (Uang Haram)',
               sub: `Biaya ${fmtRp(off.campaignCost * 1.2)} · Peluang +22%, Integritas -14, Risiko KPK +25`,
               disabled: state.cash < off.campaignCost * 1.2,
-              onClick: () => resolveElection(off, off.campaignCost * 1.2, 22, -14, 25)
+              onClick: () => openDebateModal(off, off.campaignCost * 1.2, 22, -14, 25)
             },
             { label: 'Batal', sub: 'Kembali ke daftar pencalonan' }
           ]
+        );
+      }
+
+      function openDebateModal(off, cost, boost, intDelta, kpkDelta) {
+        const topics = [
+          {
+            q: 'Isu harga kebutuhan pokok & subsidi rakyat melambung. Apa jawabanmu di panggung debat?',
+            opts: [
+              { label: 'Tawarkan reformasi distribusi berbasis data', sub: '+Peluang debat (Cerdas), +Integritas', bonus: 6 + Math.round(state.stats.cerdas * 0.08), iD: 2, pD: 3 },
+              { label: 'Pidato emosional & janji subsidi penuh', sub: '+Peluang debat (Karisma), +Populer', bonus: 5 + Math.round(state.stats.karisma * 0.08), iD: -1, pD: 5 },
+              { label: 'Serang rekam jejak lawan politik', sub: 'Berisiko: bisa untung besar atau berbalik arah', bonus: rand(-4, 12), iD: -2, pD: 2 }
+            ]
+          },
+          {
+            q: 'Panelis bertanya soal maraknya korupsi proyek daerah. Bagaimana komitmenmu?',
+            opts: [
+              { label: 'Buka APBD/APBN & e-katalog secara real-time', sub: '+Integritas kuat, +Peluang debat', bonus: 8, iD: 4, pD: 3 },
+              { label: 'Janji potong birokrasi & naikkan gaji aparat', sub: '+Peluang debat sedang', bonus: 5, iD: 1, pD: 2 },
+              { label: 'Jawab normatif & hindari rincian', sub: 'Peluang kecil, aman dari kontroversi', bonus: 1, iD: -1, pD: 0 }
+            ]
+          }
+        ];
+        const t = pick(topics);
+        openModal(
+          `Debat Publik: ${off.title}`,
+          `${t.q}`,
+          t.opts.map(o => ({
+            label: o.label,
+            sub: o.sub,
+            onClick: () => {
+              adjustStat('integritas', o.iD);
+              adjustStat('populer', o.pD);
+              resolveElection(off, cost, boost + o.bonus, intDelta, kpkDelta);
+            }
+          }))
         );
       }
 
@@ -1747,7 +1947,8 @@
         state.cash -= cost;
         adjustStat('integritas', intDelta);
         state.kpkRisk = clamp(state.kpkRisk + kpkDelta);
-        const partyBonus = state.party ? (state.party.rankIdx * 4 + (getPartyById(state.party.id).share || 4) * 0.6) : 0;
+        const coalBonus = (state.coalitionIds || []).length * 4;
+        const partyBonus = state.party ? (state.party.rankIdx * 4 + (getPartyById(state.party.id).share || 4) * 0.6 + coalBonus) : 0;
         const winScore =
           (state.stats.populer * 0.65) +
           (state.stats.karisma * 0.35) +
@@ -1757,69 +1958,159 @@
           (state.traitId === 'Ambisius' ? 4 : 0) -
           off.reqPop * 0.45;
         const chance = clamp(Math.round(winScore), 10, 92);
-        const roll = rand(1, 100);
-        const won = roll <= chance;
 
-        if (won) {
-          if (off.id === 'presiden') {
-            state.presidentTerms += 1;
-            state.currentPresident = { name: `${state.firstName} ${state.lastName}`, partyId: state.party ? state.party.id : 'PGR' };
+        if (off.id === 'presiden') {
+          const votePct = clamp(Math.round(30 + (chance - 30) * 0.48 + rand(-6, 6)), 18, 66);
+          if (votePct >= 51) {
+            winOffice(off, `MENANG PUTARAN PERTAMA (${votePct}% suara)!`);
+          } else if (votePct >= 36) {
+            const rivalName = `${pick(MALE_NAMES)} ${pick(LAST_NAMES)}`;
+            const rivalParty = pick(PARTIES.filter(p => !state.party || p.id !== state.party.id));
+            openModal(
+              'Putaran Kedua Pilpres!',
+              `Hasil putaran pertama: kamu meraih <strong>${votePct}%</strong> suara (belum melewati 50%). Kamu melaju ke <strong>Putaran Kedua</strong> melawan <strong>${rivalName} (${rivalParty.id})</strong>. Pilih langkah akhir:`,
+              [
+                {
+                  label: 'Rangkul Partai Peringkat Ketiga (Koalisi)',
+                  sub: 'Peluang tinggi · berbasis Jaringan & Karisma',
+                  onClick: () => resolveRunoff(off, rivalName, rivalParty.id, chance + 12)
+                },
+                {
+                  label: 'Tampil Tajam di Debat Final',
+                  sub: 'Peluang berbasis Cerdas & Integritas',
+                  onClick: () => resolveRunoff(off, rivalName, rivalParty.id, Math.round(chance + (state.stats.cerdas + state.stats.integritas) * 0.12 - 6))
+                },
+                {
+                  label: 'Gelar Kampanye Akbar Akhir (Rp 15 M)',
+                  sub: 'Biaya Rp 15 M · Peluang +20%',
+                  disabled: state.cash < 15000000000,
+                  onClick: () => { state.cash -= 15000000000; resolveRunoff(off, rivalName, rivalParty.id, chance + 20); }
+                }
+              ]
+            );
+          } else {
+            loseOffice(off, `Suara putaran pertama baru ${votePct}% (gagal lolos ke putaran kedua).`);
           }
-          state.office = {
-            id: off.id,
-            title: off.title,
-            level: off.level,
-            term: off.id === 'presiden' ? state.presidentTerms : 1,
-            yearInTerm: 1,
-            approval: clamp(62 + rand(-5, 12)),
-            budget: off.budget,
-            salaryMo: off.salaryMo
-          };
-          adjustStat('populer', 10 + off.level * 3);
-          adjustStat('bahagia', 12);
-          addLog(`MENANG PEMILU ${state.year}! Resmi terpilih menjadi ${off.title} (peluang ${chance}%).`, 'good');
-          sfx.good();
-          openModal('Menang Pemilu!', `Selamat! Kamu memenangkan ${off.title} pada pemilu serentak ${state.year} dengan dukungan rakyat yang kuat.`, [{ label: 'Siap mengabdi' }]);
-        } else {
-          adjustStat('bahagia', -8);
-          addLog(`Kalah dalam pencalonan ${off.title} pada pemilu ${state.year} (peluang ${chance}%).`, 'bad');
-          sfx.bad();
-          openModal('Belum Berhasil', `Suara kamu belum cukup untuk memenangkan ${off.title} (peluang sekitar ${chance}%). Bangun popularitas dan jaringan untuk pemilu berikutnya!`, [{ label: 'Evaluasi & lanjut' }]);
+          return;
         }
+
+        const roll = rand(1, 100);
+        if (roll <= chance) winOffice(off, `peluang ${chance}%`);
+        else loseOffice(off, `Suara belum cukup (peluang sekitar ${chance}%).`);
+      }
+
+      function resolveRunoff(off, rivalName, rivalPartyId, finalChance) {
+        const ch = clamp(finalChance, 15, 92);
+        const pct = clamp(Math.round(45 + (ch - 50) * 0.35 + rand(-4, 4)), 41, 61);
+        if (rand(1, 100) <= ch && pct >= 50) {
+          winOffice(off, `MENANG PUTARAN KEDUA (${pct}% vs ${100 - pct}% melawan ${rivalName})!`);
+        } else {
+          loseOffice(off, `Kalah tipis di putaran kedua melawan ${rivalName} (${rivalPartyId}) dengan perolehan ${Math.min(49, pct)}% suara.`);
+        }
+      }
+
+      function winOffice(off, detailText) {
+        if (off.id === 'presiden') {
+          state.presidentTerms += 1;
+          state.hasBeenPresident = true;
+          state.presidentPensionMo = 45000000;
+          state.currentPresident = { name: `${state.firstName} ${state.lastName}`, partyId: state.party ? state.party.id : 'PGR' };
+        }
+        state.office = {
+          id: off.id,
+          title: off.title,
+          level: off.level,
+          term: off.id === 'presiden' ? state.presidentTerms : 1,
+          yearInTerm: 1,
+          approval: clamp(62 + rand(-5, 12)),
+          budget: off.budget,
+          salaryMo: off.salaryMo
+        };
+        state.timeMax = 5;
+        state.timeLeft = 5;
+        adjustStat('populer', 10 + off.level * 3);
+        adjustStat('bahagia', 12);
+        addLog(`MENANG PEMILU ${state.year}! Resmi terpilih menjadi ${off.title} (${detailText}).`, 'good');
+        sfx.good();
+        openModal('Menang Pemilu!', `Selamat! Kamu memenangkan <strong>${off.title}</strong> (${detailText}). Kini kamu memiliki <strong>5 slot waktu per tahun</strong> selama menjabat!`, [{ label: 'Siap mengabdi' }]);
+      }
+
+      function loseOffice(off, detailText) {
+        adjustStat('bahagia', -8);
+        addLog(`Kalah dalam pencalonan ${off.title} pada pemilu ${state.year}. ${detailText}`, 'bad');
+        sfx.bad();
+        openModal('Belum Berhasil', `${detailText} Bangun popularitas, koalisi, dan jaringan untuk pemilu berikutnya!`, [{ label: 'Evaluasi & lanjut' }]);
       }
 
       function govAction(type) {
         if (!state.office) return;
         if (!spendTime(1)) return;
         const o = state.office;
-        if (type === 'infra') {
+        if (type === 'sidang') {
+          o.approval = clamp(o.approval + rand(4, 7));
+          adjustStat('cerdas', 2);
+          adjustStat('integritas', 2);
+          addLog(`Memimpin sidang paripurna & mengesahkan RUU/Perda.`, 'good');
+          sfx.good(); showToast('RUU/Perda disahkan (+Kepuasan, +Integritas).');
+        } else if (type === 'aspirasi') {
+          o.approval = clamp(o.approval + rand(5, 9));
+          adjustStat('populer', 4);
+          addLog(`Reses & menyerap aspirasi warga di dapil.`, 'good');
+          sfx.good(); showToast('Aspirasi warga ditampung (+Populer).');
+        } else if (type === 'angket') {
+          o.approval = clamp(o.approval + rand(3, 8));
+          adjustStat('populer', 4);
+          adjustStat('integritas', 3);
+          addLog(`Menggulirkan hak angket & pengawasan terhadap eksekutif.`, 'good');
+          sfx.good(); showToast('Pengawasan legislatif menguat (+Populer).');
+        } else if (type === 'lobi_leg') {
+          state.network += 5;
+          adjustStat('karisma', 2);
+          addLog(`Lobi lintas fraksi untuk memperkuat koalisi parlemen.`, 'good');
+          sfx.good(); showToast('Lobi fraksi berhasil (+Jaringan).');
+        } else if (type === 'infra') {
           o.approval = clamp(o.approval + rand(4, 8));
           adjustStat('populer', 3);
-          addLog(`Menjalankan program infrastruktur daerah/nasional. Kepuasan naik.`, 'good');
-          sfx.good();
-          showToast('Infrastruktur berjalan (+Kepuasan).');
+          addLog(`Menjalankan program infrastruktur dari APBD/APBN. Kepuasan naik.`, 'good');
+          sfx.good(); showToast('Infrastruktur berjalan (+Kepuasan).');
         } else if (type === 'bansos') {
           o.approval = clamp(o.approval + rand(6, 11));
           adjustStat('populer', 5);
           addLog(`Menyalurkan program bansos & kesehatan rakyat. Elektabilitas melonjak!`, 'good');
-          sfx.good();
-          showToast('Program rakyat disambut hangat (+Populer).');
+          sfx.good(); showToast('Program rakyat disambut hangat (+Populer).');
+        } else if (type === 'kabinet') {
+          o.approval = clamp(o.approval + rand(4, 7));
+          adjustStat('cerdas', 2);
+          adjustStat('integritas', 2);
+          addLog(`Evaluasi & reshuffle ${o.id === 'presiden' ? 'kabinet/menteri' : 'kepala dinas'} untuk kinerja lebih efektif.`, 'good');
+          sfx.good(); showToast('Tim pemerintahan makin solid (+Kepuasan).');
+        } else if (type === 'krisis') {
+          o.approval = clamp(o.approval + rand(7, 12));
+          adjustStat('integritas', 3);
+          adjustStat('populer', 4);
+          addLog(`Tanggap darurat menangani krisis & bencana dengan cepat.`, 'good');
+          sfx.good(); showToast('Krisis tertangani cepat (+Kepuasan tinggi).');
+        } else if (type === 'diplomasi') {
+          const inv = o.level >= 5 ? 80000000000000 : (o.level === 4 ? 1200000000000 : 180000000000);
+          o.budget += inv;
+          state.network += 6;
+          adjustStat('populer', 3);
+          addLog(`${o.id === 'presiden' ? 'Diplomasi luar negeri' : 'Kerja sama investasi daerah'} berhasil mendatangkan ${fmtRp(inv)} ke anggaran.`, 'good');
+          sfx.good(); showToast(`Anggaran bertambah +${fmtRp(inv)}!`);
         } else if (type === 'audit') {
           o.approval = clamp(o.approval + 3);
           state.kpkRisk = Math.max(0, state.kpkRisk - 12);
           adjustStat('integritas', 5);
           addLog(`Memperkuat reformasi birokrasi & audit terbuka. Risiko KPK turun.`, 'good');
-          sfx.good();
-          showToast('Audit transparan (+Integritas, -Risiko KPK).');
+          sfx.good(); showToast('Audit transparan (+Integritas, -Risiko KPK).');
         } else if (type === 'markup') {
           const take = o.level >= 4 ? 45000000000 : (o.level === 3 ? 12000000000 : 2500000000);
           state.cash += take;
           state.kpkRisk = clamp(state.kpkRisk + 26);
           adjustStat('integritas', -15);
           o.approval = clamp(o.approval - 4);
-          addLog(`Mengambil uang haram dari mark-up proyek (${fmtRp(take)}). Risiko KPK melonjak!`, 'bad');
-          sfx.bad();
-          showToast(`+${fmtRp(take)}, namun KPK mulai mengawasi!`);
+          addLog(`Mengambil uang haram dari ${isLegOffice(o) ? 'uang ketok palu' : 'mark-up proyek'} (${fmtRp(take)}). Risiko KPK melonjak!`, 'bad');
+          sfx.bad(); showToast(`+${fmtRp(take)}, namun KPK mulai mengawasi!`);
         }
         render();
         saveGame();
@@ -1914,8 +2205,8 @@
         // Lock trait after age 1
         if (state.age > 1) state.traitLocked = true;
 
-        // Time slots scale with age
-        state.timeMax = state.age <= 3 ? 2 : (state.age <= 12 ? 3 : (state.age <= 17 ? 4 : 5));
+        // Time slots scale with age, always 5 when holding legislative/executive office
+        state.timeMax = getMaxTimeSlots();
         state.timeLeft = state.timeMax;
 
         // Parents & family aging
@@ -1997,9 +2288,15 @@
             income += state.office.salaryMo * 12;
             state.office.yearInTerm += 1;
             if (state.office.yearInTerm > 5) {
-              addLog(`Masa jabatan ${state.office.title} selesai dengan kepuasan ${state.office.approval}%.`, state.office.approval >= 60 ? 'good' : 'normal');
+              const ended = state.office;
+              addLog(`Masa jabatan ${ended.title} selesai dengan kepuasan ${ended.approval}%.`, ended.approval >= 60 ? 'good' : 'normal');
               state.office = null;
+              if (ended.id === 'presiden') {
+                addLog(`Memasuki masa purnatugas sebagai Presiden RI. Kamu kini menerima dana pensiunan ${fmtRp(state.presidentPensionMo)}/bulan dan hanya dapat aktif di usaha pribadi, aset, keluarga, serta partai politik.`, 'good');
+              }
             }
+          } else if (state.hasBeenPresident && state.presidentPensionMo > 0) {
+            income += state.presidentPensionMo * 12;
           }
         }
 
@@ -2439,6 +2736,12 @@
           const selProv = PROVINCES.find(p => p.code === state.selectedProv) || PROVINCES[13];
           const selData = state.provMap[selProv.code];
           const topParty = getPartyById(selData.topId);
+          const breakdownHtml = PARTIES.slice(0, 6).map(pt =>
+            `<div class="pb-item"><span><span class="party-dot" style="background:${pt.color}"></span> ${pt.id}</span><strong>${selData.shares[pt.id] || 0}%</strong></div>`
+          ).join('');
+          const coalitionList = (state.coalitionIds || []);
+          const isKetum = state.party && state.party.rankIdx >= 5;
+          const isDPP = state.party && state.party.rankIdx === 4;
 
           body = `
             ${state.party ? `
@@ -2446,70 +2749,92 @@
                 <div class="card-header">
                   <div>
                     <h3 class="card-title"><span class="party-dot" style="background:${getPartyById(state.party.id).color}"></span> ${state.party.name}</h3>
-                    <p class="card-subtitle">Jabatan: <strong>${PARTY_RANKS[state.party.rankIdx]}</strong></p>
+                    <p class="card-subtitle">Jabatan: <strong>${PARTY_RANKS[state.party.rankIdx]}</strong>${coalitionList.length ? ` · Koalisi: ${coalitionList.join(', ')}` : ''}</p>
                   </div>
                   <div style="display:flex;gap:6px">
-                    <button type="button" class="btn-sm btn-primary" id="btn-party-up">Lobi Naik</button>
+                    <button type="button" class="btn-sm btn-primary" id="btn-party-up">${isDPP ? 'Maju Munas' : (isKetum ? 'Ketua Umum' : 'Lobi Naik')}</button>
                     <button type="button" class="btn-sm btn-outline" id="btn-party-leave">Keluar</button>
                   </div>
                 </div>
+                ${isKetum ? `
+                  <div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border)">
+                    <p class="section-note" style="margin-bottom:8px"><strong>Hak Ketua Umum:</strong> Tunjuk kader perwakilan partai untuk maju di pemilu eksekutif.</p>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button type="button" class="btn-sm btn-dark" data-appoint="bupati">Tunjuk Bupati/Wali Kota</button>
+                      <button type="button" class="btn-sm btn-dark" data-appoint="gubernur">Tunjuk Gubernur</button>
+                      <button type="button" class="btn-sm btn-primary" data-appoint="presiden">Tunjuk Presiden</button>
+                    </div>
+                    ${(state.endorsedHistory || []).length ? `<p class="section-note" style="margin-top:8px">Riwayat usungan terakhir: <strong>${state.endorsedHistory[0].name}</strong> (${state.endorsedHistory[0].office} — ${state.endorsedHistory[0].won ? 'Menang' : 'Kalah'}).</p>` : ''}
+                  </div>
+                ` : ''}
               </div>` : ''}
 
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h3 class="card-title">Peta dukungan partai per provinsi</h3>
+                  <h3 class="card-title">Peta dukungan partai (38 provinsi)</h3>
                   <p class="card-subtitle">${selProv.name} — <strong>${topParty.name}</strong> (${selData.topPct}%)</p>
                 </div>
               </div>
-              <div class="prov-grid">
-                ${PROVINCES.map(p => {
-                  const d = state.provMap[p.code];
-                  const pt = getPartyById(d.topId);
-                  return `<button type="button" class="prov-tile ${p.code === state.selectedProv ? 'selected' : ''}" style="background:${pt.color}" data-prov="${p.code}">${p.code}<small>${pt.id}</small></button>`;
-                }).join('')}
+              <div class="prov-map-scroll">
+                <div class="prov-grid">
+                  ${PROVINCES.map(p => {
+                    const d = state.provMap[p.code];
+                    const pt = getPartyById(d.topId);
+                    return `<button type="button" class="prov-tile ${p.code === state.selectedProv ? 'selected' : ''}" style="grid-row:${p.r};grid-column:${p.c};background:${pt.color}" data-prov="${p.code}" title="${p.name}: ${pt.name} (${d.topPct}%)">${p.code}<small>${pt.id}</small></button>`;
+                  }).join('')}
+                </div>
               </div>
+              <div class="party-breakdown">${breakdownHtml}</div>
             </div>
 
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h3 class="card-title">Peta Partai Nasional (8 Partai)</h3>
+                  <h3 class="card-title">Peta Partai Nasional & Koalisi</h3>
                   <p class="card-subtitle">Gabung mulai usia 17 · Dirikan partai sendiri min. 21 th (Rp 10 M)</p>
                 </div>
                 <button type="button" class="btn-sm btn-dark" id="btn-found-party">Dirikan Partai</button>
               </div>
               <div class="item-list">
-                ${PARTIES.map(p => `
+                ${PARTIES.map(p => {
+                  const isMine = state.party && state.party.id === p.id;
+                  const inCoal = coalitionList.includes(p.id);
+                  return `
                   <div class="action-row">
                     <div class="action-row-main">
-                      <div class="action-row-title"><span class="party-dot" style="background:${p.color}"></span> ${p.name} <span class="tag">${p.share}%</span></div>
+                      <div class="action-row-title"><span class="party-dot" style="background:${p.color}"></span> ${p.name} <span class="tag">${p.share}%</span> ${inCoal ? '<span class="tag tag-good">Koalisi</span>' : ''}</div>
                       <div class="action-row-desc">${p.ideologi} · ${p.status}</div>
                     </div>
-                    <button type="button" class="btn-sm btn-primary" data-join-party="${p.id}" ${state.party && state.party.id === p.id ? 'disabled' : ''}>${state.party && state.party.id === p.id ? 'Aktif' : 'Gabung'}</button>
+                    <div style="display:flex;gap:5px;flex-direction:column">
+                      <button type="button" class="btn-sm btn-primary" data-join-party="${p.id}" ${isMine ? 'disabled' : ''}>${isMine ? 'Aktif' : 'Gabung'}</button>
+                      ${state.party && !isMine && !inCoal ? `<button type="button" class="btn-sm btn-outline" data-coal="${p.id}">Lobi Koalisi</button>` : ''}
+                    </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             </div>
           `;
         } else if (sub === 'pencalonan') {
           const isOpen = state.year === state.nextElectionYear;
+          const retiredPres = state.hasBeenPresident && !state.office;
           body = `
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h3 class="card-title">${isOpen ? 'Pendaftaran Pemilu Dibuka!' : `Pendaftaran dibuka ${state.nextElectionYear}`}</h3>
-                  <p class="card-subtitle">Pemilu legislatif, pilpres, dan pilkada serentak lima tahunan (ambang batas 4%).</p>
+                  <h3 class="card-title">${retiredPres ? 'Purnatugas Presiden RI' : (isOpen ? 'Pendaftaran Pemilu Dibuka!' : `Pendaftaran dibuka ${state.nextElectionYear}`)}</h3>
+                  <p class="card-subtitle">${retiredPres ? `Kamu sudah mencapai puncak karier sebagai Presiden RI (pensiunan ${fmtRp(state.presidentPensionMo)}/bln). Tetap bisa aktif di usaha pribadi, aset, & partai politik.` : 'Pemilu legislatif, pilpres (dengan debat publik & putaran kedua), dan pilkada serentak lima tahunan.'}</p>
                 </div>
               </div>
               <div class="item-list">
                 ${OFFICES.map(o => `
-                  <div class="action-row">
+                  <div class="action-row ${retiredPres ? 'locked' : ''}">
                     <div class="action-row-main">
                       <div class="action-row-title">${o.title}</div>
                       <div class="action-row-desc">Min. ${o.minAge} th · Gaji ${fmtRp(o.salaryMo)}/bln · Kampanye ${fmtRp(o.campaignCost)} · ${o.needParty ? 'Butuh partai' : 'Perseorangan'}</div>
                     </div>
-                    <button type="button" class="btn-sm btn-primary" data-run="${o.id}" ${!isOpen ? 'disabled' : ''}>Maju</button>
+                    <button type="button" class="btn-sm btn-primary" data-run="${o.id}" ${!isOpen || retiredPres ? 'disabled' : ''}>${retiredPres ? 'Pensiun' : 'Maju'}</button>
                   </div>
                 `).join('')}
               </div>
@@ -2517,17 +2842,39 @@
           `;
         } else {
           if (!state.office) {
-            body = `<div class="card"><h3 class="card-title">Jabatan</h3><p class="section-note" style="margin-top:6px">Belum pernah menjabat. Menangkan pemilu pada tab <strong>Pencalonan</strong> saat tahun pemilu serentak tiba.</p></div>`;
+            body = `<div class="card"><h3 class="card-title">Jabatan</h3><p class="section-note" style="margin-top:6px">${state.hasBeenPresident ? `Purnatugas Presiden RI. Dana pensiunan aktif: <strong>${fmtRp(state.presidentPensionMo)}/bulan</strong>.` : 'Belum pernah menjabat. Menangkan pemilu pada tab <strong>Pencalonan</strong> saat tahun pemilu serentak tiba.'}</p></div>`;
           } else {
             const o = state.office;
+            const exec = isExecOffice(o);
+            const dotsHtml = Array.from({ length: 5 }, (_, i) => `<span class="time-dot ${i < state.timeLeft ? 'filled' : ''}"></span>`).join('');
+            const actionsMarkup = exec ? `
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Proyek Infrastruktur</div><div class="action-row-desc">Kelola APBD/APBN · +Kepuasan & +Populer</div></div><button type="button" class="btn-sm btn-primary" data-gov="infra" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bansos & Kesehatan Rakyat</div><div class="action-row-desc">Lonjakan kepuasan & elektabilitas</div></div><button type="button" class="btn-sm btn-primary" data-gov="bansos" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Evaluasi & Reshuffle Kabinet' : 'Evaluasi Kepala Dinas'}</div><div class="action-row-desc">Perkuat kinerja tim eksekutif</div></div><button type="button" class="btn-sm btn-primary" data-gov="kabinet" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Tangani Krisis & Bencana</div><div class="action-row-desc">Respons cepat · +Kepuasan tinggi & +Integritas</div></div><button type="button" class="btn-sm btn-primary" data-gov="krisis" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Diplomasi Luar Negeri' : 'Kerja Sama & Investasi Daerah'}</div><div class="action-row-desc">Tambah anggaran APBD/APBN & jaringan</div></div><button type="button" class="btn-sm btn-primary" data-gov="diplomasi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Reformasi Birokrasi & Audit</div><div class="action-row-desc">+Integritas, turunkan Risiko KPK</div></div><button type="button" class="btn-sm btn-success" data-gov="audit" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Mark-up Proyek (Uang Haram)</div><div class="action-row-desc">Dana cepat besar, Risiko KPK +26!</div></div><button type="button" class="btn-sm btn-danger" data-gov="markup" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ambil</button></div>
+            ` : `
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Sidang Paripurna & RUU</div><div class="action-row-desc">Sahkan regulasi · +Kepuasan, +Cerdas, +Integritas</div></div><button type="button" class="btn-sm btn-primary" data-gov="sidang" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Reses & Serap Aspirasi</div><div class="action-row-desc">Kunjungi dapil · +Populer & +Kepuasan</div></div><button type="button" class="btn-sm btn-primary" data-gov="aspirasi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Hak Angket & Pengawasan</div><div class="action-row-desc">Awasi eksekutif · +Populer & +Integritas</div></div><button type="button" class="btn-sm btn-primary" data-gov="angket" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Lobi Fraksi & Koalisi</div><div class="action-row-desc">Perkuat pengaruh parlemen · +Jaringan</div></div><button type="button" class="btn-sm btn-primary" data-gov="lobi_leg" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Reformasi & Audit Internal</div><div class="action-row-desc">+Integritas, turunkan Risiko KPK</div></div><button type="button" class="btn-sm btn-success" data-gov="audit" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Uang Ketok Palu (Uang Haram)</div><div class="action-row-desc">Dana cepat besar, Risiko KPK +26!</div></div><button type="button" class="btn-sm btn-danger" data-gov="markup" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ambil</button></div>
+            `;
             body = `
               <div class="card">
                 <div class="card-header">
                   <div>
-                    <h3 class="card-title">${o.title}</h3>
+                    <h3 class="card-title">${o.title} <span class="tag">${exec ? 'Eksekutif' : 'Legislatif'}</span></h3>
                     <p class="card-subtitle">Tahun ke-${o.yearInTerm}/5 · Gaji ${fmtRp(o.salaryMo)}/bln</p>
                   </div>
                   <span class="tag tag-gold">Periode ${o.term}</span>
+                </div>
+                <div class="card-header" style="margin-bottom:8px;padding:6px 10px;background:var(--bg-subtle);border-radius:10px">
+                  <span style="font-size:0.76rem;font-weight:700">Slot waktu politik tahun ini: ${state.timeLeft}/5</span>
+                  <div class="time-dots">${dotsHtml}</div>
                 </div>
                 <div style="margin-bottom:10px">
                   <div class="stat-label-row" style="font-size:0.78rem"><span>Kepuasan Publik</span><span>${o.approval}%</span></div>
@@ -2538,12 +2885,7 @@
                   <div class="progress-bar-lg"><div style="width:${state.kpkRisk}%;background:${state.kpkRisk >= 35 ? 'var(--bad)' : 'var(--good)'}"></div></div>
                 </div>
                 ${o.budget > 0 ? `<p class="section-note" style="margin-bottom:10px"><strong>Anggaran APBD/APBN:</strong> ${fmtRp(o.budget)}</p>` : ''}
-                <div class="item-list">
-                  <div class="action-row"><div class="action-row-main"><div class="action-row-title">Program Infrastruktur</div><div class="action-row-desc">+Kepuasan publik & +Populer</div></div><button type="button" class="btn-sm btn-primary" data-gov="infra">Jalankan</button></div>
-                  <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bansos & Kesehatan Rakyat</div><div class="action-row-desc">Lonjakan kepuasan & elektabilitas</div></div><button type="button" class="btn-sm btn-primary" data-gov="bansos">Jalankan</button></div>
-                  <div class="action-row"><div class="action-row-main"><div class="action-row-title">Reformasi Birokrasi & Audit</div><div class="action-row-desc">+Integritas, turunkan Risiko KPK</div></div><button type="button" class="btn-sm btn-success" data-gov="audit">Jalankan</button></div>
-                  <div class="action-row"><div class="action-row-main"><div class="action-row-title">Mark-up Proyek (Uang Haram)</div><div class="action-row-desc">Dana cepat besar, Risiko KPK +26!</div></div><button type="button" class="btn-sm btn-danger" data-gov="markup">Ambil</button></div>
-                </div>
+                <div class="item-list">${actionsMarkup}</div>
               </div>
             `;
           }
@@ -2660,6 +3002,8 @@
         mc.querySelectorAll('[data-uni]').forEach(b => b.addEventListener('click', () => { const [id, br] = b.dataset.uni.split(':'); joinUniform(id, br === '1'); }));
         mc.querySelectorAll('[data-inst]').forEach(b => b.addEventListener('click', () => applyInstitution(b.dataset.inst)));
         mc.querySelectorAll('[data-join-party]').forEach(b => b.addEventListener('click', () => joinParty(b.dataset.joinParty)));
+        mc.querySelectorAll('[data-coal]').forEach(b => b.addEventListener('click', () => lobbyCoalition(b.dataset.coal)));
+        mc.querySelectorAll('[data-appoint]').forEach(b => b.addEventListener('click', () => appointExecutiveCandidate(b.dataset.appoint)));
         mc.querySelectorAll('[data-prov]').forEach(b => b.addEventListener('click', () => { state.selectedProv = b.dataset.prov; sfx.click(); render(); }));
         mc.querySelectorAll('[data-run]').forEach(b => b.addEventListener('click', () => runElection(b.dataset.run)));
         mc.querySelectorAll('[data-gov]').forEach(b => b.addEventListener('click', () => govAction(b.dataset.gov)));
