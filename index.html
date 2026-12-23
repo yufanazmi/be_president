@@ -1310,6 +1310,7 @@
       function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
       function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
       function clamp(v, lo = 0, hi = 100) { return Math.max(lo, Math.min(hi, Math.round(v))); }
+      function fmtPct(v) { const n = Number(v); return (isFinite(n) ? n : 0).toFixed(2).replace(/\.?0+$/, '').replace('.', ','); }
       function fmtRp(num) {
         const neg = num < 0;
         const abs = Math.abs(Math.round(num));
@@ -1670,7 +1671,7 @@
         const d = state.provMap[pObj.code];
         const myId = state.party.id;
         const gain = rand(4, 8) + (state.traitId === 'Supel' ? 2 : 0);
-        d.shares[myId] = +(Number(d.shares[myId] || 3) + gain).toFixed(1);
+        d.shares[myId] = +(Number(d.shares[myId] || 3) + gain).toFixed(2);
         let topId = d.topId, topPct = d.topPct;
         Object.keys(d.shares).forEach(k => {
           if (d.shares[k] > topPct) { topPct = d.shares[k]; topId = k; }
@@ -1681,11 +1682,11 @@
         adjustStat('populer', 3);
         state.network += 2;
         if (flipped) {
-          addLog(`SAFARI BERHASIL! ${state.party.name} kini menguasai ${pObj.name} (${topPct}%) dan mengubah warna peta!`, 'good');
+          addLog(`SAFARI BERHASIL! ${state.party.name} kini menguasai ${pObj.name} (${fmtPct(topPct)}%) dan mengubah warna peta!`, 'good');
           sfx.good();
           showToast(`${pObj.name} kini warna ${state.party.id}!`);
         } else {
-          addLog(`Safari politik di ${pObj.name}: dukungan ${myId} naik +${gain}% (total ${d.shares[myId]}%).`, 'good');
+          addLog(`Safari politik di ${pObj.name}: dukungan ${myId} naik +${fmtPct(gain)}% (total ${fmtPct(d.shares[myId])}%).`, 'good');
           sfx.click();
           showToast(`Dukungan ${myId} di ${pObj.name} +${gain}%.`);
         }
@@ -3992,7 +3993,7 @@
           // Compute relative strength per province when in a party
           const provStats = PROVINCES.map(p => {
             const d = state.provMap[p.code];
-            const val = myP ? Number(d.shares[myP.id] || (myShareNat * 0.85)) : d.topPct;
+            const val = myP ? Number(Number(d.shares[myP.id] != null ? d.shares[myP.id] : (myShareNat * 0.85)).toFixed(2)) : Number(Number(d.topPct).toFixed(2));
             const tier = getPartyTierColor(val, myShareNat);
             const trend = ((p.code.charCodeAt(0) + p.code.charCodeAt(1) + state.year) % 3 === 0) ? 1 : -1;
             const seats = Math.max(3, (p.code === 'JB' ? 104 : p.code === 'JT' ? 78 : p.code === 'JI' ? 87 : p.code === 'JK' ? 21 : p.code === 'SS' ? 17 : 8));
@@ -4092,14 +4093,14 @@
                     const isHome = s.p.code === state.provCode;
                     const isOff = state.office && ['gubernur', 'bupati'].includes(state.office.id) && s.p.code === state.provCode;
                     const arrow = myP ? (s.trend > 0 ? '▲' : '▼') : '';
-                    return `<button type="button" class="prov-tile ${s.p.code === state.selectedProv ? 'selected' : ''} ${isHome ? 'hometown' : ''} ${isOff ? 'office-here' : ''}" style="grid-row:${s.p.r};grid-column:${s.p.c};background:${bg}" data-prov="${s.p.code}" title="${s.p.name}: ${s.val}%">${s.p.code}<small>${arrow}</small></button>`;
+                    return `<button type="button" class="prov-tile ${s.p.code === state.selectedProv ? 'selected' : ''} ${isHome ? 'hometown' : ''} ${isOff ? 'office-here' : ''}" style="grid-row:${s.p.r};grid-column:${s.p.c};background:${bg}" data-prov="${s.p.code}" title="${s.p.name}: ${fmtPct(s.val)}%">${s.p.code}<small>${arrow}</small></button>`;
                   }).join('')}
                 </div>
               </div>
               <div style="background:var(--bg-subtle);border-radius:12px;padding:10px 12px;margin-top:8px">
-                <div style="font-size:0.84rem;font-weight:800">${selProv.name}: ${getPartyById(selData.topId).name} (${String(selData.topPct).replace('.', ',')}%)</div>
+                <div style="font-size:0.84rem;font-weight:800">${selProv.name}: ${getPartyById(selData.topId).name} (${fmtPct(selData.topPct)}%)</div>
                 <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px">
-                  ${myP ? `${myP.id} ${String(selStat.val).replace('.', ',')}% (nasional ${String(myShareNat).replace('.', ',')}%), perkiraan ${selStat.estSeats} dari ${selStat.seats} kursi DPR dapil ini.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${selData.topPct}%).`}
+                  ${myP ? `${myP.id} ${fmtPct(selStat.val)}% (nasional ${fmtPct(myShareNat)}%), perkiraan ${selStat.estSeats} dari ${selStat.seats} kursi DPR dapil ini.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${fmtPct(selData.topPct)}%).`}
                   ${selProv.code === state.provCode ? ' Kampung halamanmu.' : ''}
                 </div>
                 <div style="margin-top:8px;display:flex;justify-content:flex-end">
@@ -4118,13 +4119,13 @@
               <div class="card">
                 <div class="card-header"><div><h3 class="card-title">Basis terkuat</h3><p class="card-subtitle">Di sini partaimu paling mudah meraih kursi.</p></div></div>
                 <div class="item-list">
-                  ${top3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${String(s.val).replace('.', ',')}%</strong></div>`).join('')}
+                  ${top3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${fmtPct(s.val)}%</strong></div>`).join('')}
                 </div>
               </div>
               <div class="card">
                 <div class="card-header"><div><h3 class="card-title">Paling lemah</h3><p class="card-subtitle">Butuh kerja ekstra: tokoh populer, jaringan, dan kampanye.</p></div></div>
                 <div class="item-list">
-                  ${bot3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${String(s.val).replace('.', ',')}%</strong></div>`).join('')}
+                  ${bot3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${fmtPct(s.val)}%</strong></div>`).join('')}
                 </div>
               </div>
             ` : ''}
@@ -4142,7 +4143,7 @@
                       <div class="action-row-desc">${p.ideologi}, ${p.status.toLowerCase()}${p.share < 4 ? ', terancam tak lolos 4%' : ''}</div>
                     </div>
                     <div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">
-                      <strong style="font-size:0.78rem">${String(p.share).replace('.', ',')}% suara</strong>
+                      <strong style="font-size:0.78rem">${fmtPct(p.share)}% suara</strong>
                       <div style="display:flex;gap:4px">
                         <button type="button" class="btn-sm btn-primary" data-join-party="${p.id}" ${isMine ? 'disabled' : ''}>${isMine ? 'Aktif' : 'Gabung'}</button>
                         ${state.party && !isMine && !inCoal ? `<button type="button" class="btn-sm btn-outline" data-coal="${p.id}">Koalisi</button>` : ''}
