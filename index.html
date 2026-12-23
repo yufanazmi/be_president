@@ -880,6 +880,59 @@
     }
     .dpr-seg-coal { background: var(--good); transition: width 0.25s ease; }
     .dpr-seg-opp { background: var(--bad); transition: width 0.25s ease; }
+    .office-hero-card {
+      background: linear-gradient(135deg, #2D1E18 0%, #442C22 100%);
+      color: #FFF7EB;
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid rgba(242, 183, 5, 0.25);
+    }
+    .office-hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .office-hero-title { font-size: 1.2rem; font-weight: 800; margin: 0; color: #FFD966; }
+    .office-hero-sub { font-size: 0.78rem; color: rgba(255, 240, 220, 0.82); margin: 2px 0 0; }
+    .office-hero-bar-bg {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .office-hero-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: #2E9E5B;
+      transition: width 0.25s ease;
+    }
+    .apbd-row {
+      margin-bottom: 9px;
+    }
+    .apbd-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .apbd-slider {
+      width: 100%;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+    .fac-group-title {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin: 10px 0 6px;
+    }
     .dpr-legend {
       display: flex;
       justify-content: space-between;
@@ -1340,6 +1393,16 @@
           cabinet: { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' },
           hotIssue: { id: 'pangan', label: 'Harga Pangan', hint: 'Bansos & UU Subsidi Energi' },
           econCycle: { id: 'stabil', label: 'Stabil', mult: 1.0 },
+          conglomerate: { active: false, strength: 0, foughtGroups: 0, exposed: false },
+          strategicProjects: { pabrik: 0, tambang: 0 },
+          summitAttended: { pbb: false, g20: false, g7: false },
+          regionMetrics: { growth: 5.0, poverty: 11.7, ipm: 70 },
+          apbd: { pendidikan: 19, kesehatan: 17, infrastruktur: 18, umkm: 15, bansos: 16, pegawai: 14 },
+          facilities: { rumah: 'sederhana', mobil: 'biasa', pengawalan: 'tanpa' },
+          activePolicies: [],
+          priorityProjectDoneYear: null,
+          facilityChangedYear: null,
+          officeHistory: [],
           currentPresident: { name: 'Lukman Purnomo', partyId: 'PGR' },
           nextElectionYear: 2029,
           inJailYears: 0,
@@ -1566,6 +1629,366 @@
         }
         render();
         saveGame();
+      }
+
+      function attendSummit(kind) {
+        if (!state.office || state.office.id !== 'presiden') return showToast('Forum ini khusus Presiden RI.');
+        if (!spendTime(1)) return;
+        state.summitAttended = state.summitAttended || { pbb: false, g20: false, g7: false };
+        state.summitAttended[kind] = true;
+        if (kind === 'pbb') {
+          adjustStat('populer', 6);
+          adjustStat('integritas', 4);
+          state.network += 6;
+          addLog('Berpidato di Sidang Umum PBB — citra Indonesia menguat di panggung global.', 'good');
+          sfx.good(); showToast('Pidato PBB sukses (+Populer, +Integritas).');
+        } else if (kind === 'g20') {
+          const inv = 110000000000000;
+          state.office.budget += inv;
+          adjustStat('populer', 5);
+          state.network += 8;
+          addLog(`Menghadiri KTT G20 — kesepakatan ekonomi mendatangkan ${fmtRp(inv)} ke APBN.`, 'good');
+          sfx.good(); showToast(`KTT G20 sukses (+${fmtRp(inv)} APBN).`);
+        } else if (kind === 'g7') {
+          const inv = 160000000000000;
+          state.office.budget += inv;
+          adjustStat('karisma', 4);
+          adjustStat('populer', 5);
+          state.network += 10;
+          addLog(`Diundang sebagai mitra strategis di KTT G7 — investasi & kerja sama +${fmtRp(inv)}.`, 'good');
+          sfx.good(); showToast(`KTT G7 sukses (+${fmtRp(inv)} APBN).`);
+        }
+        render(); saveGame();
+      }
+
+      function setTradePolicy(mode) {
+        if (!state.office || state.office.id !== 'presiden') return showToast('Kebijakan ekspor-impor khusus Presiden RI.');
+        if (!spendTime(1)) return;
+        if (mode === 'ekspor') {
+          const gain = 95000000000000;
+          state.office.budget += gain;
+          state.office.approval = clamp(state.office.approval + 4);
+          adjustStat('populer', 3);
+          addLog(`Hilirisasi & dorong ekspor — penerimaan APBN +${fmtRp(gain)}.`, 'good');
+          sfx.good(); showToast(`Ekspor menguat (+${fmtRp(gain)}).`);
+        } else if (mode === 'proteksi') {
+          state.office.approval = clamp(state.office.approval + 5);
+          adjustStat('integritas', 2);
+          addLog('Membatasi impor demi melindungi petani dan industri lokal.', 'good');
+          sfx.good(); showToast('Proteksi produk lokal aktif (+Kepuasan).');
+        } else if (mode === 'impor') {
+          state.office.approval = clamp(state.office.approval + 6);
+          adjustStat('integritas', -2);
+          if (state.hotIssue && state.hotIssue.id === 'pangan') {
+            state.office.approval = clamp(state.office.approval + 5);
+            adjustStat('populer', 4);
+          }
+          addLog('Membuka keran impor pangan untuk meredam gejolak harga pasar.', 'normal');
+          sfx.click(); showToast('Harga pangan lebih stabil (+Kepuasan).');
+        }
+        render(); saveGame();
+      }
+
+      function buildStrategicProject(kind) {
+        if (!state.office || state.office.id !== 'presiden') return showToast('Khusus Presiden RI.');
+        if (!spendTime(1)) return;
+        state.strategicProjects = state.strategicProjects || { pabrik: 0, tambang: 0 };
+        if (kind === 'pabrik') {
+          state.strategicProjects.pabrik += 1;
+          state.office.budget += 120000000000000;
+          state.office.approval = clamp(state.office.approval + 6);
+          adjustStat('populer', 4);
+          addLog(`Meresmikan kawasan pabrik industri baru (#${state.strategicProjects.pabrik}) — menyerap tenaga kerja & memperkuat APBN.`, 'good');
+          sfx.good(); showToast('Pabrik baru beroperasi (+Kepuasan & APBN).');
+        } else if (kind === 'tambang') {
+          state.strategicProjects.tambang += 1;
+          state.office.budget += 240000000000000;
+          state.kpkRisk = clamp(state.kpkRisk + 6);
+          if (rand(1, 100) <= 45) addConflictRival('Aktivis & grup pesaing proyek tambang');
+          addLog(`Membangun smelter & proyek tambang nasional (#${state.strategicProjects.tambang}) — APBN +Rp 240 T (Risiko KPK +6).`, 'normal');
+          sfx.click(); showToast('Tambang & smelter beroperasi (+Rp 240 T APBN).');
+        }
+        render(); saveGame();
+      }
+
+      function buildConglomerateNetwork() {
+        if (state.age < 21) return showToast('Minimal usia 21 tahun.');
+        if (state.cash < 5000000000) return showToast('Butuh dana Rp 5 M untuk membangun jaringan konglomerat.');
+        if (!spendTime(1)) return;
+        state.cash -= 5000000000;
+        state.conglomerate = state.conglomerate || { active: false, strength: 0, foughtGroups: 0, exposed: false };
+        state.conglomerate.active = true;
+        state.conglomerate.strength = Math.min(100, state.conglomerate.strength + 25);
+        state.network += 12;
+        if (rand(1, 100) <= 35) {
+          state.conglomerate.exposed = true;
+          adjustStat('integritas', -8);
+          state.kpkRisk = clamp(state.kpkRisk + 12);
+          addLog('Media membongkar kedekatanmu dengan jaringan konglomerat! (Integritas -8, Risiko KPK +12).', 'bad');
+          sfx.bad(); showToast('Jaringan terbongkar media!');
+        } else {
+          addLog(`Memperkuat jaringan konglomerat (kekuatan ${state.conglomerate.strength}%, +12 Jaringan).`, 'good');
+          sfx.good(); showToast('Jaringan konglomerat menguat!');
+        }
+        render(); saveGame();
+      }
+
+      function fightBigGroup() {
+        if (state.age < 21) return showToast('Minimal usia 21 tahun.');
+        if (!spendTime(1)) return;
+        state.conglomerate = state.conglomerate || { active: false, strength: 0, foughtGroups: 0, exposed: false };
+        state.conglomerate.foughtGroups += 1;
+        adjustStat('integritas', 8);
+        adjustStat('populer', 7);
+        state.kpkRisk = Math.max(0, state.kpkRisk - 6);
+        addConflictRival('Grup besar yang kamu lawan');
+        addLog('Melawan kartel & monopoli grup besar! Citra rakyat melonjak, namun lawan kini membiayai rivalmu.', 'good');
+        sfx.good(); showToast('Berani lawan grup besar (+Integritas & Populer)!');
+        render(); saveGame();
+      }
+
+      const APBD_POSTS = [
+        { id: 'pendidikan', name: 'Pendidikan', target: 20 },
+        { id: 'kesehatan', name: 'Kesehatan', target: 17 },
+        { id: 'infrastruktur', name: 'Infrastruktur', target: 18 },
+        { id: 'umkm', name: 'Ekonomi & UMKM', target: 15 },
+        { id: 'bansos', name: 'Bantuan sosial', target: 16 },
+        { id: 'pegawai', name: 'Belanja pegawai', target: 14 }
+      ];
+
+      const FACILITIES = {
+        rumah: [
+          { id: 'sederhana', name: 'Rumah sederhana', desc: 'Warga respek, keluarga kurang nyaman', app: 2, hap: -1 },
+          { id: 'standar', name: 'Rumah dinas standar', desc: 'Netral', app: 0, hap: 0 },
+          { id: 'mewah', name: 'Rumah dinas mewah', desc: 'Nyaman, tapi disorot boros', app: -4, hap: 4 }
+        ],
+        mobil: [
+          { id: 'biasa', name: 'Mobil biasa', desc: 'Merakyat', app: 2, kar: 0 },
+          { id: 'suv', name: 'SUV dinas', desc: 'Netral', app: 0, kar: 1 },
+          { id: 'sedan_impor', name: 'Sedan mewah impor', desc: 'Gengsi naik, warga mencibir', app: -4, kar: 4 }
+        ],
+        pengawalan: [
+          { id: 'tanpa', name: 'Tanpa protokoler', desc: 'Dekat warga, kadang repot', app: 2, seh: -1 },
+          { id: 'walpri', name: 'Walpri', desc: 'Ajudan pribadi, netral', app: 0, seh: 0 },
+          { id: 'patwal', name: 'Patwal arogan', desc: 'Jalan selalu lancar, rawan viral', app: -6, seh: 1 }
+        ]
+      };
+
+      const REGIONAL_POLICIES = [
+        { id: 'sekolah_gratis', name: 'Sekolah gratis sampai SMA', desc: 'IPM naik, kepuasan naik, ekonomi sedikit tertahan.' },
+        { id: 'berobat_ktp', name: 'Berobat gratis cukup KTP', desc: 'Kepuasan naik, kemiskinan turun, ekonomi sedikit tertahan.' },
+        { id: 'oss', name: 'Izin usaha satu pintu', desc: 'Ekonomi tumbuh, jaringan pengusaha naik.' },
+        { id: 'ebudget', name: 'Anggaran terbuka (e-budgeting)', desc: 'Risiko KPK turun tiap tahun, integritas naik.' },
+        { id: 'bansos_rutin', name: 'Bansos tunai rutin', desc: 'Kepuasan naik cepat, kemiskinan turun, ekonomi tertahan.' },
+        { id: 'jalan_drainase', name: 'Perbaikan jalan dan drainase', desc: 'Ekonomi dan kepuasan naik. Butuh infrastruktur 18%+.', reqInfra: 18 },
+        { id: 'pkl', name: 'Penataan PKL dan tata kota', desc: 'Ekonomi naik, tapi pedagang kecil kecewa.' },
+        { id: 'pajak_daerah', name: 'Naikkan pajak daerah', desc: 'Kebijakan lain 30% lebih ampuh, tapi warga bisa kecewa.' }
+      ];
+
+      function getApbdFit() {
+        const a = state.apbd || { pendidikan: 19, kesehatan: 17, infrastruktur: 18, umkm: 15, bansos: 16, pegawai: 14 };
+        let diff = 0;
+        APBD_POSTS.forEach(p => { diff += Math.abs((a[p.id] || 0) - p.target); });
+        return clamp(100 - diff * 2, 40, 100);
+      }
+
+      function runAgendaAction(id) {
+        if (!state.office) return;
+        const o = state.office;
+        state.regionMetrics = state.regionMetrics || { growth: 5.0, poverty: 11.7, ipm: 70 };
+        if (id === 'tender') {
+          openModal('Atur Tender Proyek', 'Tentukan arah pengelolaan tender proyek tahun ini:', [
+            {
+              label: 'Lelang Terbuka & Bersih',
+              sub: '1 waktu · +Integritas, +Kepuasan, Risiko KPK turun',
+              onClick: () => { if (!spendTime(1)) return; adjustStat('integritas', 5); o.approval = clamp(o.approval + 4); state.kpkRisk = Math.max(0, state.kpkRisk - 4); addLog('Menjalankan tender proyek secara terbuka & bersih.', 'good'); sfx.good(); }
+            },
+            {
+              label: 'Minta Fee Proyek (+Rp 4 M)',
+              sub: '1 waktu · Uang cepat, Integritas -12, Risiko KPK +22',
+              onClick: () => { if (!spendTime(1)) return; state.cash += 4000000000; adjustStat('integritas', -12); state.kpkRisk = clamp(state.kpkRisk + 22); addLog('Meminta fee tender proyek (+Rp 4 M). Risiko KPK naik tajam!', 'bad'); sfx.bad(); }
+            },
+            { label: 'Batal' }
+          ]);
+          return;
+        }
+        if (id === 'rotasi') {
+          openModal('Rotasi Pejabat Daerah', 'Tentukan mekanisme pengisian jabatan kepala dinas:', [
+            {
+              label: 'Lelang Jabatan Meritokrasi',
+              sub: '1 waktu · +Kepuasan, +IPM, +Integritas',
+              onClick: () => { if (!spendTime(1)) return; adjustStat('integritas', 4); o.approval = clamp(o.approval + 4); state.regionMetrics.ipm = Math.min(100, +(state.regionMetrics.ipm + 1).toFixed(1)); addLog('Rotasi pejabat melalui lelang jabatan terbuka.', 'good'); sfx.good(); }
+            },
+            {
+              label: 'Jual Kursi Jabatan (+Rp 2,5 M)',
+              sub: '1 waktu · Uang cepat, Integritas -10, Risiko KPK +20',
+              onClick: () => { if (!spendTime(1)) return; state.cash += 2500000000; adjustStat('integritas', -10); state.kpkRisk = clamp(state.kpkRisk + 20); addLog('Menjual kursi pejabat (+Rp 2,5 M). Risiko OTT KPK meningkat!', 'bad'); sfx.bad(); }
+            },
+            { label: 'Batal' }
+          ]);
+          return;
+        }
+        if (!spendTime(1)) return;
+        if (id === 'blusukan') {
+          o.approval = clamp(o.approval + rand(4, 7));
+          adjustStat('populer', 4);
+          addLog(`Blusukan menyapa warga di ${state.provName}. Kepuasan & populer naik.`, 'good');
+          sfx.good(); showToast('Blusukan sukses (+Kepuasan, +Populer).');
+        } else if (id === 'resmikan') {
+          const infra = (state.apbd || {}).infrastruktur || 18;
+          if (infra < 16) {
+            o.approval = clamp(o.approval - 1);
+            addLog('Peresmian proyek tertunda karena alokasi infrastruktur kurang dari 16%.', 'bad');
+            sfx.bad(); showToast('Naikkan slider Infrastruktur dulu (≥16%).');
+          } else {
+            o.approval = clamp(o.approval + 6);
+            state.regionMetrics.growth = +(state.regionMetrics.growth + 0.3).toFixed(1);
+            addLog('Meresmikan proyek daerah strategis dengan sambutan hangat warga.', 'good');
+            sfx.good(); showToast('Proyek diresmikan (+Pertumbuhan & Kepuasan).');
+          }
+        } else if (id === 'investasi') {
+          state.regionMetrics.growth = +(state.regionMetrics.growth + 0.4).toFixed(1);
+          state.network += 4;
+          addLog('Promosi investasi daerah menarik minat investor baru.', 'good');
+          sfx.good(); showToast('Ekonomi daerah tumbuh (+0,4%).');
+        } else if (id === 'rapat_dprd') {
+          state.network += 5;
+          o.approval = clamp(o.approval + 3);
+          addLog('Rapat koordinasi bersama DPRD menjaga stabilitas politik daerah.', 'good');
+          sfx.good(); showToast('Stabilitas DPRD terjaga (+Jaringan).');
+        }
+        render(); saveGame();
+      }
+
+      function runOptionalActivity(id) {
+        if (!state.office || !spendTime(1)) return;
+        const o = state.office;
+        state.regionMetrics = state.regionMetrics || { growth: 5.0, poverty: 11.7, ipm: 70 };
+        if (id === 'bansos_opt') {
+          adjustStat('populer', 5); o.approval = clamp(o.approval + 5);
+          if (rand(1, 100) <= 25) adjustStat('integritas', -2);
+          addLog('Membagikan bansos kepada warga membutuhkan.', 'good');
+          showToast('Bansos tersalur (+Populer & Kepuasan).');
+        } else if (id === 'festival') {
+          o.approval = clamp(o.approval + 4); state.network += 3;
+          addLog('Menggelar festival budaya daerah yang meriah.', 'good');
+          showToast('Festival budaya sukses (+Kepuasan & Jaringan).');
+        } else if (id === 'umkm') {
+          state.regionMetrics.growth = +(state.regionMetrics.growth + 0.3).toFixed(1);
+          state.regionMetrics.poverty = Math.max(2, +(state.regionMetrics.poverty - 0.3).toFixed(1));
+          addLog('Pelatihan UMKM membantu ekonomi warga kecil.', 'good');
+          showToast('UMKM berkembang (Kemiskinan turun).');
+        } else if (id === 'beasiswa') {
+          adjustStat('integritas', 5); o.approval = clamp(o.approval + 4);
+          state.regionMetrics.ipm = Math.min(100, +(state.regionMetrics.ipm + 0.6).toFixed(1));
+          addLog('Menyalurkan Beasiswa anak berprestasi (+Integritas, +IPM, +Kepuasan).', 'good');
+          showToast('Beasiswa disalurkan (+Integritas & Kepuasan).');
+        } else if (id === 'pengobatan') {
+          o.approval = clamp(o.approval + 5); adjustStat('sehat', 3);
+          addLog('Menggelar pengobatan gratis untuk warga.', 'good');
+          showToast('Warga senang, kamu ikut sehat (+Sehat).');
+        } else if (id === 'bersih_kota') {
+          adjustStat('integritas', 3); o.approval = clamp(o.approval + 3); adjustStat('sehat', -1);
+          addLog('Memimpin gerakan bersih kota bersama relawan.', 'good');
+          showToast('Citra bersih menguat (+Integritas).');
+        }
+        sfx.good(); render(); saveGame();
+      }
+
+      function openPriorityProjectModal() {
+        if (!state.office) return;
+        if (state.priorityProjectDoneYear === state.year) return showToast('Satu proyek prioritas per tahun sudah dijalankan.');
+        openModal('Proyek Prioritas (Rp 1,8 T)', 'Pilih proyek prioritas daerah dan skema pelaksana:', [
+          {
+            label: 'Jembatan & Jalan Lingkar (Bersih)',
+            sub: '1 waktu · +Pertumbuhan, +Kepuasan, +Integritas',
+            onClick: () => { if (!spendTime(1)) return; state.priorityProjectDoneYear = state.year; state.regionMetrics.growth = +(state.regionMetrics.growth + 0.5).toFixed(1); state.office.approval = clamp(state.office.approval + 7); adjustStat('integritas', 3); addLog('Proyek prioritas jembatan & jalan lingkar berjalan bersih.', 'good'); sfx.good(); }
+          },
+          {
+            label: 'Rumah Sakit Daerah (Bersih)',
+            sub: '1 waktu · +IPM, -Kemiskinan, +Kepuasan',
+            onClick: () => { if (!spendTime(1)) return; state.priorityProjectDoneYear = state.year; state.regionMetrics.ipm = Math.min(100, +(state.regionMetrics.ipm + 1).toFixed(1)); state.regionMetrics.poverty = Math.max(2, +(state.regionMetrics.poverty - 0.5).toFixed(1)); state.office.approval = clamp(state.office.approval + 6); addLog('Membangun RSUD modern untuk layanan kesehatan daerah.', 'good'); sfx.good(); }
+          },
+          {
+            label: 'Proyek Prioritas + Fee Rekanan (+Rp 8 M)',
+            sub: '1 waktu · Dana pribadi besar, Risiko KPK +25, Integritas -14',
+            onClick: () => { if (!spendTime(1)) return; state.priorityProjectDoneYear = state.year; state.cash += 8000000000; state.kpkRisk = clamp(state.kpkRisk + 25); adjustStat('integritas', -14); addLog('Menjalankan proyek prioritas dengan fee rekanan (+Rp 8 M). Risiko KPK melonjak!', 'bad'); sfx.bad(); }
+          },
+          { label: 'Batal' }
+        ]);
+      }
+
+      function toggleRegionalPolicy(pid) {
+        if (!state.office) return;
+        state.activePolicies = state.activePolicies || [];
+        if (state.activePolicies.includes(pid)) {
+          state.activePolicies = state.activePolicies.filter(x => x !== pid);
+          showToast('Kebijakan dicabut.');
+          render(); saveGame(); return;
+        }
+        if (state.activePolicies.length >= 2) return showToast('Maksimal 2 kebijakan aktif bersamaan.');
+        const p = REGIONAL_POLICIES.find(x => x.id === pid);
+        if (!p) return;
+        if (p.reqInfra && ((state.apbd || {}).infrastruktur || 0) < p.reqInfra) {
+          return showToast(`Butuh alokasi Infrastruktur minimal ${p.reqInfra}%.`);
+        }
+        if (!spendTime(1)) return;
+        state.activePolicies.push(pid);
+        addLog(`Menerbitkan kebijakan daerah: ${p.name}.`, 'good');
+        sfx.good(); showToast(`Kebijakan aktif: ${p.name}.`);
+        render(); saveGame();
+      }
+
+      function setFacility(cat, id) {
+        if (state.facilityChangedYear === state.year) return showToast('Fasilitas dinas hanya bisa diganti sekali setahun.');
+        state.facilities = state.facilities || { rumah: 'sederhana', mobil: 'biasa', pengawalan: 'tanpa' };
+        if (state.facilities[cat] === id) return;
+        state.facilities[cat] = id;
+        state.facilityChangedYear = state.year;
+        const opt = FACILITIES[cat].find(x => x.id === id);
+        if (opt) {
+          state.office.approval = clamp(state.office.approval + (opt.app || 0));
+          if (opt.hap) adjustStat('bahagia', opt.hap);
+          if (opt.kar) adjustStat('karisma', opt.kar);
+          if (opt.seh) adjustStat('sehat', opt.seh);
+          addLog(`Mengubah fasilitas dinas (${cat}): ${opt.name}.`);
+        }
+        sfx.click(); showToast('Fasilitas dinas diperbarui.');
+        render(); saveGame();
+      }
+
+      function retireToHeirNow() {
+        if (!state.family.children.length) return showToast('Belum ada anak/penerus untuk melanjutkan dinasti.');
+        openModal('Serahkan ke Anak / Cucu?', 'Pensiun sekarang dan lanjutkan kisah sebagai penerusmu tanpa menunggu wafat.', [
+          ...state.family.children.map(ch => ({
+            label: `Serahkan ke ${ch.name} (${ch.age} th)`,
+            sub: 'Mewarisi 80% harta, 35% populer, & 45% jaringan',
+            onClick: () => {
+              state.dynastyHistory.push(`${state.firstName} ${state.lastName} (Gen ${state.generation}, pensiun ${state.age} th, harta ${fmtRp(getNetWorth())})`);
+              const inheritCash = Math.round(getNetWorth() * 0.8);
+              const nextGen = state.generation + 1;
+              const hist = [...state.dynastyHistory];
+              const next = createNewState({
+                firstName: ch.name.split(' ')[0],
+                lastName: state.dynastyName,
+                gender: ch.gender,
+                provCode: state.provCode,
+                city: state.city,
+                startAge: Math.min(25, Math.max(17, ch.age))
+              });
+              next.generation = nextGen; next.dynastyHistory = hist; next.cash = inheritCash;
+              next.year = state.year; next.nextElectionYear = state.nextElectionYear;
+              next.stats.populer = clamp(Math.round(state.stats.populer * 0.35) + 8);
+              next.network = Math.round(state.network * 0.45) + 5;
+              if (ch.track === 'kuliah') { next.stats.cerdas = clamp(next.stats.cerdas + 12); next.edu.completed = 'S1'; next.edu.current = 'S1 Ilmu Politik (Lulus)'; }
+              else if (ch.track === 'org') { next.stats.karisma = clamp(next.stats.karisma + 10); next.network += 10; }
+              else if (ch.track === 'bisnis') { next.cash += 100000000; next.stats.cerdas = clamp(next.stats.cerdas + 5); }
+              state = next;
+              addLog(`Tongkat estafet dinasti ${state.dynastyName} generasi ke-${state.generation} dimulai!`, 'good');
+            }
+          })),
+          { label: 'Batal' }
+        ]);
       }
 
       function addConflictRival(reason, nameOpt, partyIdOpt) {
@@ -2180,6 +2603,10 @@
           state.presidentPensionMo = 45000000;
           state.currentPresident = { name: `${state.firstName} ${state.lastName}`, partyId: state.party ? state.party.id : 'PGR' };
         }
+        state.officeHistory = state.officeHistory || [];
+        state.officeHistory.unshift({ title: off.id === 'gubernur' ? `Gubernur ${state.provName}` : (off.id === 'bupati' ? `${off.title} ${state.city}` : off.title), start: state.year, end: 'sekarang' });
+        state.regionMetrics = state.regionMetrics || { growth: 5.0, poverty: 11.7, ipm: 70 };
+        state.activePolicies = [];
         state.office = {
           id: off.id,
           title: off.title,
@@ -2187,7 +2614,7 @@
           term: off.id === 'presiden' ? state.presidentTerms : 1,
           yearInTerm: 1,
           approval: clamp(62 + rand(-5, 12)),
-          budget: off.budget,
+          budget: off.id === 'gubernur' ? 30300000000000 : off.budget,
           salaryMo: off.salaryMo
         };
         state.timeMax = 5;
@@ -2577,7 +3004,11 @@
             if (state.office.yearInTerm > 5) {
               const ended = state.office;
               addLog(`Masa jabatan ${ended.title} selesai dengan kepuasan ${ended.approval}%.`, ended.approval >= 60 ? 'good' : 'normal');
+              if (state.officeHistory && state.officeHistory[0] && state.officeHistory[0].end === 'sekarang') {
+                state.officeHistory[0].end = String(state.year);
+              }
               state.office = null;
+              state.activePolicies = [];
               if (ended.id === 'presiden') {
                 addLog(`Memasuki masa purnatugas sebagai Presiden RI. Kamu kini menerima dana pensiunan ${fmtRp(state.presidentPensionMo)}/bulan dan hanya dapat aktif di usaha pribadi, aset, keluarga, serta partai politik.`, 'good');
               }
@@ -2590,9 +3021,21 @@
         // Rotate Hot Issue & Economic Cycle annually
         state.hotIssue = pick(HOT_ISSUES);
         state.econCycle = pick(ECON_CYCLES);
-        if (state.office && state.office.id === 'presiden') {
-          const cs = getCabinetStats();
-          if (cs.kpkAnnual > 0) state.kpkRisk = clamp(state.kpkRisk + cs.kpkAnnual);
+        if (state.office) {
+          if (state.office.id === 'presiden') {
+            const cs = getCabinetStats();
+            if (cs.kpkAnnual > 0) state.kpkRisk = clamp(state.kpkRisk + cs.kpkAnnual);
+          }
+          const pols = state.activePolicies || [];
+          const rm = state.regionMetrics = state.regionMetrics || { growth: 5.0, poverty: 11.7, ipm: 70 };
+          if (pols.includes('ebudget')) { state.kpkRisk = Math.max(0, state.kpkRisk - 4); adjustStat('integritas', 2); }
+          if (pols.includes('sekolah_gratis')) { rm.ipm = Math.min(100, +(rm.ipm + 0.5).toFixed(1)); state.office.approval = clamp(state.office.approval + 2); }
+          if (pols.includes('berobat_ktp')) { rm.poverty = Math.max(2, +(rm.poverty - 0.3).toFixed(1)); state.office.approval = clamp(state.office.approval + 2); }
+          if (pols.includes('oss')) { rm.growth = +(rm.growth + 0.3).toFixed(1); state.network += 2; }
+          if (pols.includes('bansos_rutin')) { rm.poverty = Math.max(2, +(rm.poverty - 0.4).toFixed(1)); state.office.approval = clamp(state.office.approval + 3); }
+          if (pols.includes('jalan_drainase')) { rm.growth = +(rm.growth + 0.2).toFixed(1); state.office.approval = clamp(state.office.approval + 2); }
+          if (pols.includes('pkl')) { rm.growth = +(rm.growth + 0.3).toFixed(1); state.office.approval = clamp(state.office.approval - 2); }
+          if (pols.includes('pajak_daerah')) { state.office.approval = clamp(state.office.approval - 3); }
         }
 
         // Business yields & KPK risk (affected by economic cycle)
@@ -3124,7 +3567,8 @@
         const tabs = [
           { id: 'partai', label: 'Partai' },
           { id: 'pencalonan', label: 'Pencalonan' },
-          { id: 'jabatan', label: 'Jabatan' }
+          { id: 'jabatan', label: 'Jabatan' },
+          { id: 'jaringan', label: 'Jaringan' }
         ];
         const subBar = `<div class="subtabs">${tabs.map(t => `<button type="button" class="subtab ${sub === t.id ? 'active' : ''}" data-psub="${t.id}">${t.label}</button>`).join('')}</div>`;
         let body = '';
@@ -3241,6 +3685,41 @@
               </div>
             </div>
           `;
+        } else if (sub === 'jaringan') {
+          const cg = state.conglomerate || { active: false, strength: 0, foughtGroups: 0, exposed: false };
+          body = `
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Jaringan Konglomerat</h3>
+                  <p class="card-subtitle">Bangun relasi grup bisnis besar atau lawan monopoli demi citra bersih.</p>
+                </div>
+                <span class="tag ${cg.active ? 'tag-gold' : ''}">${cg.active ? `Kekuatan ${cg.strength}%` : 'Belum aktif'}</span>
+              </div>
+              <p class="section-note" style="margin-bottom:10px">Ini pertaruhan, bukan jalan pasti menang pemilu. Grup yang kamu serang akan membalas dan membiayai lawanmu, dan media bisa membongkar jaringanmu.</p>
+              <div class="kpi-grid" style="margin-bottom:12px">
+                <div class="kpi-box"><div class="kpi-label">Jaringan</div><div class="kpi-value">${state.network}</div></div>
+                <div class="kpi-box"><div class="kpi-label">Grup Dilawan</div><div class="kpi-value">${cg.foughtGroups}</div></div>
+                <div class="kpi-box"><div class="kpi-label">Status Media</div><div class="kpi-value">${cg.exposed ? 'Terbongkar' : 'Aman'}</div></div>
+              </div>
+              <div class="item-list">
+                <div class="action-row">
+                  <div class="action-row-main">
+                    <div class="action-row-title">Bangun jaringan konglomerat</div>
+                    <div class="action-row-desc">Min. 21 th · Rp 5 M · +12 Jaringan (risiko dibongkar media)</div>
+                  </div>
+                  <button type="button" class="btn-sm btn-primary" id="btn-build-cong" ${state.age < 21 || state.timeLeft <= 0 ? 'disabled' : ''}>Bangun</button>
+                </div>
+                <div class="action-row">
+                  <div class="action-row-main">
+                    <div class="action-row-title">Lawan grup besar / monopoli</div>
+                    <div class="action-row-desc">+8 Integritas, +7 Populer, -Risiko KPK (memicu rival baru)</div>
+                  </div>
+                  <button type="button" class="btn-sm btn-success" id="btn-fight-group" ${state.age < 21 || state.timeLeft <= 0 ? 'disabled' : ''}>Lawan</button>
+                </div>
+              </div>
+            </div>
+          `;
         } else {
           if (!state.office) {
             body = `<div class="card"><h3 class="card-title">Jabatan</h3><p class="section-note" style="margin-top:6px">${state.hasBeenPresident ? `Purnatugas Presiden RI. Dana pensiunan aktif: <strong>${fmtRp(state.presidentPensionMo)}/bulan</strong>.` : 'Belum pernah menjabat. Menangkan pemilu pada tab <strong>Pencalonan</strong> saat tahun pemilu serentak tiba.'}</p></div>`;
@@ -3250,12 +3729,15 @@
             const dotsHtml = Array.from({ length: 5 }, (_, i) => `<span class="time-dot ${i < state.timeLeft ? 'filled' : ''}"></span>`).join('');
             const actionsMarkup = exec ? `
               ${o.id === 'presiden' ? `<div class="action-row" style="border-color:var(--nav-bg);background:var(--bg-subtle)"><div class="action-row-main"><div class="action-row-title">Formatur Kabinet (Koalisi vs Teknokrat)</div><div class="action-row-desc">${getCabinetStats().tek} Teknokrat · ${getCabinetStats().koal} Koalisi · RUU +${getCabinetStats().billBonus}%</div></div><button type="button" class="btn-sm btn-dark" id="btn-open-cabinet">Atur</button></div>` : ''}
-              <div class="action-row" style="border-color:var(--gold);background:var(--gold-soft)"><div class="action-row-main"><div class="action-row-title">Usulkan RUU / Kebijakan ke DPR</div><div class="action-row-desc">Butuh persetujuan legislatif (bisa kompromi atau terbitkan Perpu)</div></div><button type="button" class="btn-sm btn-dark" id="btn-propose-bill" ${state.timeLeft <= 0 ? 'disabled' : ''}>Usulkan</button></div>
+              <div class="action-row" style="border-color:var(--gold);background:var(--gold-soft)"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Usulkan RUU / Kebijakan ke DPR' : 'Usulkan Perda / Kebijakan ke DPRD'}</div><div class="action-row-desc">${o.id === 'presiden' ? 'Butuh persetujuan DPR (bisa kompromi atau terbitkan Perpu)' : 'Butuh persetujuan DPRD daerah (menggunakan APBD)'}</div></div><button type="button" class="btn-sm btn-dark" id="btn-propose-bill" ${state.timeLeft <= 0 ? 'disabled' : ''}>Usulkan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Proyek Infrastruktur</div><div class="action-row-desc">Kelola APBD/APBN · +Kepuasan & +Populer</div></div><button type="button" class="btn-sm btn-primary" data-gov="infra" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bansos & Kesehatan Rakyat</div><div class="action-row-desc">Lonjakan kepuasan & elektabilitas</div></div><button type="button" class="btn-sm btn-primary" data-gov="bansos" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Evaluasi & Reshuffle Kabinet' : 'Evaluasi Kepala Dinas'}</div><div class="action-row-desc">Perkuat kinerja tim eksekutif</div></div><button type="button" class="btn-sm btn-primary" data-gov="kabinet" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Tangani Krisis & Bencana</div><div class="action-row-desc">Respons cepat · +Kepuasan tinggi & +Integritas</div></div><button type="button" class="btn-sm btn-primary" data-gov="krisis" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
-              <div class="action-row"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Diplomasi Luar Negeri' : 'Kerja Sama & Investasi Daerah'}</div><div class="action-row-desc">Tambah anggaran APBD/APBN & jaringan</div></div><button type="button" class="btn-sm btn-primary" data-gov="diplomasi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
+              ${o.id === 'presiden' ? `
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">KTT Internasional (PBB / G20 / G7)</div><div class="action-row-desc">Citra global, jaringan, & investasi APBN</div></div><div style="display:flex;gap:4px"><button type="button" class="btn-sm btn-dark" data-summit="pbb" ${state.timeLeft <= 0 ? 'disabled' : ''}>PBB</button><button type="button" class="btn-sm btn-dark" data-summit="g20" ${state.timeLeft <= 0 ? 'disabled' : ''}>G20</button><button type="button" class="btn-sm btn-primary" data-summit="g7" ${state.timeLeft <= 0 ? 'disabled' : ''}>G7</button></div></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Atur Ekspor & Impor</div><div class="action-row-desc">Dorong ekspor, proteksi lokal, atau buka impor pangan</div></div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn-sm btn-primary" data-trade="ekspor" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ekspor</button><button type="button" class="btn-sm btn-outline" data-trade="proteksi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Proteksi</button><button type="button" class="btn-sm btn-outline" data-trade="impor" ${state.timeLeft <= 0 ? 'disabled' : ''}>Impor</button></div></div>
+              <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bangun Pabrik & Tambang Nasional</div><div class="action-row-desc">Pabrik (${(state.strategicProjects || {}).pabrik || 0}) · Tambang (${(state.strategicProjects || {}).tambang || 0}) · Tambah APBN besar</div></div><div style="display:flex;gap:4px"><button type="button" class="btn-sm btn-primary" data-project="pabrik" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pabrik</button><button type="button" class="btn-sm btn-dark" data-project="tambang" ${state.timeLeft <= 0 ? 'disabled' : ''}>Tambang</button></div></div>` : `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Kerja Sama & Investasi Daerah</div><div class="action-row-desc">Tambah anggaran APBD & jaringan</div></div><button type="button" class="btn-sm btn-primary" data-gov="diplomasi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>`}
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Reformasi Birokrasi & Audit</div><div class="action-row-desc">+Integritas, turunkan Risiko KPK</div></div><button type="button" class="btn-sm btn-success" data-gov="audit" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Mark-up Proyek (Uang Haram)</div><div class="action-row-desc">Dana cepat besar, Risiko KPK +26!</div></div><button type="button" class="btn-sm btn-danger" data-gov="markup" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ambil</button></div>
             ` : `
@@ -3266,40 +3748,164 @@
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Reformasi & Audit Internal</div><div class="action-row-desc">+Integritas, turunkan Risiko KPK</div></div><button type="button" class="btn-sm btn-success" data-gov="audit" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Uang Ketok Palu (Uang Haram)</div><div class="action-row-desc">Dana cepat besar, Risiko KPK +26!</div></div><button type="button" class="btn-sm btn-danger" data-gov="markup" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ambil</button></div>
             `;
-            body = `
-              <div class="card">
-                <div class="card-header">
-                  <div>
-                    <h3 class="card-title">${o.title} <span class="tag">${exec ? 'Eksekutif' : 'Legislatif'}</span></h3>
-                    <p class="card-subtitle">Tahun ke-${o.yearInTerm}/5 · Gaji ${fmtRp(o.salaryMo)}/bln</p>
+            const rm = state.regionMetrics || { growth: 5.0, poverty: 11.7, ipm: 70 };
+            const apbd = state.apbd || { pendidikan: 19, kesehatan: 17, infrastruktur: 18, umkm: 15, bansos: 16, pegawai: 14 };
+            const fac = state.facilities || { rumah: 'sederhana', mobil: 'biasa', pengawalan: 'tanpa' };
+            const pols = state.activePolicies || [];
+            const titleFull = o.id === 'gubernur' ? `Gubernur ${state.provName}` : (o.id === 'bupati' ? `${o.title} ${state.city}` : o.title);
+            const subFull = o.id === 'gubernur' ? `Provinsi ${state.provName}, tahun ke-${o.yearInTerm} periode ${o.term}` : (o.id === 'bupati' ? `${state.city}, tahun ke-${o.yearInTerm} periode ${o.term}` : `Tahun ke-${o.yearInTerm}/5 · Periode ${o.term}`);
+
+            if (exec) {
+              body = `
+                <div class="office-hero-card">
+                  <div class="office-hero-top">
+                    <div>
+                      <h3 class="office-hero-title">${o.title}</h3>
+                      <p class="office-hero-sub">${subFull}</p>
+                    </div>
+                    <div style="text-align:right">
+                      <div style="font-size:0.7rem;color:rgba(255,240,220,0.75);margin-bottom:4px">Waktu politik: ${state.timeLeft}/5</div>
+                      <div class="time-dots">${dotsHtml}</div>
+                    </div>
                   </div>
-                  <span class="tag tag-gold">Periode ${o.term}</span>
+                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:700"><span>Kepuasan publik</span><span>${o.approval}%</span></div>
+                  <div class="office-hero-bar-bg"><div class="office-hero-bar-fill" style="width:${o.approval}%;background:${o.approval >= 60 ? '#2E9E5B' : '#E68A1E'}"></div></div>
                 </div>
-                <div class="card-header" style="margin-bottom:8px;padding:6px 10px;background:var(--bg-subtle);border-radius:10px">
-                  <span style="font-size:0.76rem;font-weight:700">Slot waktu politik tahun ini: ${state.timeLeft}/5</span>
-                  <div class="time-dots">${dotsHtml}</div>
+
+                <div class="kpi-grid">
+                  <div class="kpi-box" style="background:var(--bg-card);border:1px solid var(--border)"><div class="kpi-value">${String(rm.growth).replace('.', ',')}%</div><div class="kpi-label">Pertumbuhan</div></div>
+                  <div class="kpi-box" style="background:var(--bg-card);border:1px solid var(--border)"><div class="kpi-value">${String(rm.poverty).replace('.', ',')}%</div><div class="kpi-label">Kemiskinan</div></div>
+                  <div class="kpi-box" style="background:var(--bg-card);border:1px solid var(--border)"><div class="kpi-value">${String(rm.ipm).replace('.', ',')}</div><div class="kpi-label">IPM</div></div>
                 </div>
-                <div style="margin-bottom:10px">
-                  <div class="stat-label-row" style="font-size:0.78rem"><span>Kepuasan Publik</span><span>${o.approval}%</span></div>
-                  <div class="progress-bar-lg"><div style="width:${o.approval}%;background:${o.approval >= 60 ? 'var(--good)' : 'var(--warn)'}"></div></div>
-                </div>
-                <div style="margin-bottom:12px">
-                  <div class="stat-label-row" style="font-size:0.78rem"><span>Risiko OTT KPK</span><span>${state.kpkRisk}%</span></div>
-                  <div class="progress-bar-lg"><div style="width:${state.kpkRisk}%;background:${state.kpkRisk >= 35 ? 'var(--bad)' : 'var(--good)'}"></div></div>
-                </div>
-                <div style="margin-bottom:12px">
-                  <div class="stat-label-row" style="font-size:0.78rem"><span>Komposisi Kursi DPR/DPRD</span><span>${getDprCoalitionPct() >= 50 ? 'Koalisi Kuat' : 'Koalisi Rapuh'}</span></div>
-                  <div class="dpr-bar">
-                    <div class="dpr-seg-coal" style="width:${getDprCoalitionPct()}%"></div>
-                    <div class="dpr-seg-opp" style="width:${100 - getDprCoalitionPct()}%"></div>
+
+                ${o.id === 'presiden' ? `
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">Khusus Presiden RI</h3></div>
+                  <div class="item-list">
+                    <div class="action-row" style="border-color:var(--nav-bg);background:var(--bg-subtle)"><div class="action-row-main"><div class="action-row-title">Formatur Kabinet (Koalisi vs Teknokrat)</div><div class="action-row-desc">${getCabinetStats().tek} Teknokrat · ${getCabinetStats().koal} Koalisi · RUU +${getCabinetStats().billBonus}%</div></div><button type="button" class="btn-sm btn-dark" id="btn-open-cabinet">Atur</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">KTT Internasional (PBB / G20 / G7)</div><div class="action-row-desc">Citra global, jaringan, & investasi APBN</div></div><div style="display:flex;gap:4px"><button type="button" class="btn-sm btn-dark" data-summit="pbb" ${state.timeLeft <= 0 ? 'disabled' : ''}>PBB</button><button type="button" class="btn-sm btn-dark" data-summit="g20" ${state.timeLeft <= 0 ? 'disabled' : ''}>G20</button><button type="button" class="btn-sm btn-primary" data-summit="g7" ${state.timeLeft <= 0 ? 'disabled' : ''}>G7</button></div></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Atur Ekspor & Impor</div><div class="action-row-desc">Dorong ekspor, proteksi lokal, atau buka impor pangan</div></div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn-sm btn-primary" data-trade="ekspor" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ekspor</button><button type="button" class="btn-sm btn-outline" data-trade="proteksi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Proteksi</button><button type="button" class="btn-sm btn-outline" data-trade="impor" ${state.timeLeft <= 0 ? 'disabled' : ''}>Impor</button></div></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bangun Pabrik & Tambang Nasional</div><div class="action-row-desc">Pabrik (${(state.strategicProjects || {}).pabrik || 0}) · Tambang (${(state.strategicProjects || {}).tambang || 0})</div></div><div style="display:flex;gap:4px"><button type="button" class="btn-sm btn-primary" data-project="pabrik" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pabrik</button><button type="button" class="btn-sm btn-dark" data-project="tambang" ${state.timeLeft <= 0 ? 'disabled' : ''}>Tambang</button></div></div>
                   </div>
+                </div>` : ''}
+
+                <div class="card">
+                  <div class="card-header">
+                    <h3 class="card-title">Agenda jabatan</h3>
+                    <div class="time-dots">${dotsHtml}</div>
+                  </div>
+                  <div class="item-list">
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Blusukan ke warga</div><div class="action-row-desc">Kepuasan dan populer naik</div></div><button type="button" class="btn-sm btn-primary" data-agenda="blusukan" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Resmikan proyek</div><div class="action-row-desc">Butuh anggaran infrastruktur cukup (≥16%)</div></div><button type="button" class="btn-sm btn-primary" data-agenda="resmikan" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Promosi investasi</div><div class="action-row-desc">Ekonomi daerah tumbuh</div></div><button type="button" class="btn-sm btn-primary" data-agenda="investasi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Rapat dengan DPR RI' : 'Rapat dengan DPRD'}</div><div class="action-row-desc">Stabilitas politik, jaringan naik</div></div><button type="button" class="btn-sm btn-primary" data-agenda="rapat_dprd" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Atur tender proyek</div><div class="action-row-desc">Bersih atau minta fee</div></div><button type="button" class="btn-sm btn-outline" data-agenda="tender" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Rotasi pejabat</div><div class="action-row-desc">Lelang jabatan atau jual kursi</div></div><button type="button" class="btn-sm btn-outline" data-agenda="rotasi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row" style="border-color:var(--gold);background:var(--gold-soft)"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Usulkan RUU ke DPR' : 'Usulkan Perda ke DPRD'}</div><div class="action-row-desc">Komposisi Koalisi ${getDprCoalitionPct()}% vs Oposisi ${100 - getDprCoalitionPct()}%</div></div><button type="button" class="btn-sm btn-dark" id="btn-propose-bill" ${state.timeLeft <= 0 ? 'disabled' : ''}>Usulkan</button></div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <h3 class="card-title">Alokasi ${o.id === 'presiden' ? 'APBN' : 'APBD'} ${fmtRp(o.budget || 30300000000000)}</h3>
+                  </div>
+                  ${APBD_POSTS.map(p => `
+                    <div class="apbd-row">
+                      <div class="apbd-label"><span>${p.name}</span><span>${apbd[p.id]}%</span></div>
+                      <input type="range" min="5" max="35" value="${apbd[p.id]}" class="apbd-slider" data-apbd="${p.id}" />
+                    </div>
+                  `).join('')}
+                  <p class="section-note">Kecocokan anggaran dengan kebutuhan daerah: <strong>${getApbdFit()}%</strong>. Kebutuhan terbesar: pendidikan.</p>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">Fasilitas dinas</h3></div>
+                  <p class="section-note" style="margin-bottom:6px">Pilihan berlaku tiap tahun. Mewah bikin nyaman tapi disorot, sederhana bikin warga respek. Ganti sekali setahun.</p>
+                  ${['rumah', 'mobil', 'pengawalan'].map(cat => `
+                    <div class="fac-group-title">${cat === 'rumah' ? 'Rumah dinas' : (cat === 'mobil' ? 'Mobil dinas' : 'Pengawalan')}</div>
+                    <div class="item-list">
+                      ${FACILITIES[cat].map(f => {
+                        const active = fac[cat] === f.id;
+                        return `<div class="action-row" style="${active ? 'border-color:var(--gold);background:var(--gold-soft)' : ''}">
+                          <div class="action-row-main"><div class="action-row-title">${active ? '★ ' : ''}${f.name}</div><div class="action-row-desc">${f.desc}${active ? ' (dipakai)' : ''}</div></div>
+                          <button type="button" class="btn-sm ${active ? 'btn-outline' : 'btn-primary'}" data-fac="${cat}:${f.id}" ${active ? 'disabled' : ''}>${active ? 'Dipakai' : 'Pilih'}</button>
+                        </div>`;
+                      }).join('')}
+                    </div>
+                  `).join('')}
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">Kegiatan pilihan</h3></div>
+                  <div class="item-list">
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bagi bansos</div><div class="action-row-desc">Populer naik, rawan dituding politisasi. 1 waktu.</div></div><button type="button" class="btn-sm btn-success" data-opt="bansos_opt" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Festival budaya daerah</div><div class="action-row-desc">Kepuasan dan jaringan naik. 1 waktu.</div></div><button type="button" class="btn-sm btn-success" data-opt="festival" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Pelatihan UMKM</div><div class="action-row-desc">Ekonomi warga terbantu. 1 waktu.</div></div><button type="button" class="btn-sm btn-success" data-opt="umkm" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Beasiswa anak berprestasi</div><div class="action-row-desc">Integritas dan kepuasan naik. 1 waktu.</div></div><button type="button" class="btn-sm btn-success" data-opt="beasiswa" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Pengobatan gratis</div><div class="action-row-desc">Warga senang, kamu ikut sehat. 1 waktu.</div></div><button type="button" class="btn-sm btn-success" data-opt="pengobatan" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Gerakan bersih kota</div><div class="action-row-desc">Citra bersih, sedikit capek. 1 waktu.</div></div><button type="button" class="btn-sm btn-success" data-opt="bersih_kota" ${state.timeLeft <= 0 ? 'disabled' : ''}>Pilih</button></div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">Proyek prioritas</h3></div>
+                  <div class="action-row">
+                    <div class="action-row-main"><div class="action-row-title">Pilih proyek, pelaksana, dan soal fee</div><div class="action-row-desc">Nilai sekitar Rp 1,8 T. Satu proyek per tahun, 1 waktu.</div></div>
+                    <button type="button" class="btn-sm btn-primary" id="btn-priority-proj" ${state.priorityProjectDoneYear === state.year || state.timeLeft <= 0 ? 'disabled' : ''}>${state.priorityProjectDoneYear === state.year ? 'Selesai' : 'Pilih'}</button>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <h3 class="card-title">Kebijakan daerah</h3>
+                    <span class="tag tag-gold">${pols.length}/2 aktif</span>
+                  </div>
+                  <div class="item-list">
+                    ${REGIONAL_POLICIES.map(p => {
+                      const act = pols.includes(p.id);
+                      return `<div class="action-row" style="${act ? 'border-color:var(--good);background:var(--good-soft)' : ''}">
+                        <div class="action-row-main"><div class="action-row-title">${p.name}</div><div class="action-row-desc">${p.desc} Terbitkan: 1 waktu.</div></div>
+                        <button type="button" class="btn-sm ${act ? 'btn-danger' : 'btn-primary'}" data-policy="${p.id}">${act ? 'Cabut' : 'Terbitkan'}</button>
+                      </div>`;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="item-list">
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Peta dukungan per provinsi</div><div class="action-row-desc">Lihat di mana partaimu kuat, lemah, naik, dan turun</div></div><button type="button" class="btn-sm btn-outline" id="btn-jump-map">Buka</button></div>
+                    <div class="action-row"><div class="action-row-main"><div class="action-row-title">Serahkan ke anak atau cucu</div><div class="action-row-desc">Pensiun sekarang dan lanjutkan kisah sebagai penerusmu, tanpa menunggu wafat.</div></div><button type="button" class="btn-sm btn-dark" id="btn-retire-heir" ${!state.family.children.length ? 'disabled' : ''}>Serahkan</button></div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">Rekam jejak</h3></div>
+                  <div class="log-list">
+                    ${(state.officeHistory && state.officeHistory.length ? state.officeHistory : [{ title: titleFull, start: state.year, end: 'sekarang' }]).map(h => `<div class="log-item good"><span class="log-year">${h.title}</span> — ${h.start} sampai ${h.end}</div>`).join('')}
+                  </div>
+                </div>
+              `;
+            } else {
+              body = `
+                <div class="office-hero-card">
+                  <div class="office-hero-top">
+                    <div>
+                      <h3 class="office-hero-title">${o.title}</h3>
+                      <p class="office-hero-sub">Tahun ke-${o.yearInTerm}/5 · Periode ${o.term}</p>
+                    </div>
+                    <div class="time-dots">${dotsHtml}</div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:700"><span>Kepuasan publik</span><span>${o.approval}%</span></div>
+                  <div class="office-hero-bar-bg"><div class="office-hero-bar-fill" style="width:${o.approval}%;background:${o.approval >= 60 ? '#2E9E5B' : '#E68A1E'}"></div></div>
+                </div>
+                <div class="card">
+                  <div class="card-header"><h3 class="card-title">Komposisi Kursi ${o.id === 'dpr' || o.id === 'dpd' ? 'DPR RI' : 'DPRD'}</h3><span>${getDprCoalitionPct() >= 50 ? 'Koalisi Kuat' : 'Koalisi Rapuh'}</span></div>
+                  <div class="dpr-bar"><div class="dpr-seg-coal" style="width:${getDprCoalitionPct()}%"></div><div class="dpr-seg-opp" style="width:${100 - getDprCoalitionPct()}%"></div></div>
                   <div class="dpr-legend"><span style="color:var(--good)">Koalisi ${getDprCoalitionPct()}%</span><span style="color:var(--bad)">Oposisi ${100 - getDprCoalitionPct()}%</span></div>
                 </div>
-                ${o.budget > 0 ? `<p class="section-note" style="margin-bottom:10px"><strong>Anggaran APBD/APBN:</strong> ${fmtRp(o.budget)}</p>` : ''}
-                <div class="item-list">${actionsMarkup}</div>
-                ${(state.enactedLaws || []).length ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"><p class="section-note"><strong>Aturan Terbaru:</strong> ${state.enactedLaws[0].title} (${state.enactedLaws[0].year})</p></div>` : ''}
-              </div>
-            `;
+                <div class="card"><div class="item-list">${actionsMarkup}</div></div>
+              `;
+            }
           }
         }
         const issueBar = `<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -3458,6 +4064,28 @@
         if (proposeBillBtn) proposeBillBtn.addEventListener('click', openBillModal);
         const cabBtn = document.getElementById('btn-open-cabinet');
         if (cabBtn) cabBtn.addEventListener('click', openCabinetModal);
+        mc.querySelectorAll('[data-summit]').forEach(b => b.addEventListener('click', () => attendSummit(b.dataset.summit)));
+        mc.querySelectorAll('[data-trade]').forEach(b => b.addEventListener('click', () => setTradePolicy(b.dataset.trade)));
+        mc.querySelectorAll('[data-project]').forEach(b => b.addEventListener('click', () => buildStrategicProject(b.dataset.project)));
+        const buildCong = document.getElementById('btn-build-cong');
+        if (buildCong) buildCong.addEventListener('click', buildConglomerateNetwork);
+        const fightGrp = document.getElementById('btn-fight-group');
+        if (fightGrp) fightGrp.addEventListener('click', fightBigGroup);
+        mc.querySelectorAll('[data-agenda]').forEach(b => b.addEventListener('click', () => runAgendaAction(b.dataset.agenda)));
+        mc.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => runOptionalActivity(b.dataset.opt)));
+        mc.querySelectorAll('[data-policy]').forEach(b => b.addEventListener('click', () => toggleRegionalPolicy(b.dataset.policy)));
+        mc.querySelectorAll('[data-fac]').forEach(b => b.addEventListener('click', () => { const [cat, id] = b.dataset.fac.split(':'); setFacility(cat, id); }));
+        mc.querySelectorAll('[data-apbd]').forEach(inp => inp.addEventListener('input', () => {
+          state.apbd = state.apbd || { pendidikan: 19, kesehatan: 17, infrastruktur: 18, umkm: 15, bansos: 16, pegawai: 14 };
+          state.apbd[inp.dataset.apbd] = Number(inp.value);
+          render(); saveGame();
+        }));
+        const priBtn = document.getElementById('btn-priority-proj');
+        if (priBtn) priBtn.addEventListener('click', openPriorityProjectModal);
+        const jumpMap = document.getElementById('btn-jump-map');
+        if (jumpMap) jumpMap.addEventListener('click', () => { state.ui.politikSub = 'partai'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        const retBtn = document.getElementById('btn-retire-heir');
+        if (retBtn) retBtn.addEventListener('click', retireToHeirNow);
         const safariBtn = document.getElementById('btn-safari-prov');
         if (safariBtn) safariBtn.addEventListener('click', () => safariProvince(state.selectedProv));
         mc.querySelectorAll('[data-guide-child]').forEach(b => b.addEventListener('click', () => {
