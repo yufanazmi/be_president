@@ -1244,7 +1244,7 @@
       const MALE_NAMES = ['Gilang', 'Budi', 'Hendra', 'Agus', 'Lukman', 'Darmawan', 'Rizal', 'Fajar', 'Aditya', 'Yusuf', 'Surya', 'Bambang', 'Bagus', 'Arif', 'Taufik'];
       const FEMALE_NAMES = ['Indah', 'Siti', 'Rina', 'Maya', 'Dewi', 'Kartika', 'Nadia', 'Ayu', 'Lestari', 'Fitri', 'Ratna', 'Putri', 'Wulan', 'Sari', 'Anisa'];
       const LAST_NAMES = ['Gunawan', 'Wijaya', 'Purnomo', 'Pratama', 'Hidayat', 'Nugroho', 'Saputra', 'Kusuma', 'Setiawan', 'Siregar', 'Nasution', 'Maulana', 'Hartono', 'Wibowo'];
-      const EDU_RANK = { 'Belum sekolah': 0, 'SD': 1, 'SMP': 2, 'SMA': 3, 'S1': 4, 'S2': 5 };
+      const EDU_RANK = { 'Belum sekolah': 0, 'SD': 1, 'SMP': 2, 'SMA': 3, 'S1': 4, 'S2': 5, 'S3': 6 };
 
       // ---------- UTILS ----------
       function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
@@ -1373,7 +1373,8 @@
             completed: age >= 17 ? 'SMA' : 'Belum sekolah',
             current: age >= 17 ? 'SMA (Lulus)' : null,
             yearsLeft: 0,
-            ipk: age >= 17 ? 3.25 : 0
+            ipk: age >= 17 ? 3.25 : 0,
+            smaTrack: age >= 17 ? 'SMA Negeri' : null
           },
           job: null, // { id, title, salaryMo, netral, years }
           uniform: null, // { id, group, name, rank, salaryMo, years, bribeRisk }
@@ -1403,6 +1404,7 @@
           priorityProjectDoneYear: null,
           facilityChangedYear: null,
           officeHistory: [],
+          activeCampaign: null,
           currentPresident: { name: 'Lukman Purnomo', partyId: 'PGR' },
           nextElectionYear: 2029,
           inJailYears: 0,
@@ -1991,6 +1993,218 @@
         ]);
       }
 
+      const SMA_TRACKS = [
+        { id: 'SMA Negeri', name: 'SMA Negeri', cost: 0, minCerdas: 55, desc: 'Gratis · Min. Cerdas 55 · +Cerdas kuat, IPK awal bagus', cerdas: 6, karisma: 2, integ: 2, ipk: 3.35 },
+        { id: 'SMA Swasta', name: 'SMA Swasta', cost: 12000000, minCerdas: 0, desc: 'Rp 12 jt · Tanpa syarat Cerdas · +Karisma & Jaringan', cerdas: 3, karisma: 6, integ: 1, net: 6, ipk: 3.2 },
+        { id: 'SMK', name: 'SMK', cost: 6000000, minCerdas: 0, desc: 'Rp 6 jt · Siap kerja · +Cerdas praktis & Jaringan', cerdas: 5, karisma: 2, integ: 2, net: 4, ipk: 3.15 },
+        { id: 'Pesantren', name: 'Pesantren', cost: 5000000, minCerdas: 0, desc: 'Rp 5 jt · +Integritas tinggi (+8) & komunitas solid', cerdas: 3, karisma: 3, integ: 8, net: 5, ipk: 3.25 }
+      ];
+
+      const JOB_LEVELS = ['Staf Junior', 'Staf Senior', 'Supervisor', 'Manajer', 'Kepala Divisi'];
+      const BIZ_STAGES = [
+        { idx: 0, name: 'Rintisan', maxStaff: 3, mult: 1.0, upgradeCostMult: 1.0 },
+        { idx: 1, name: 'Berkembang', maxStaff: 6, mult: 1.6, upgradeCostMult: 2.0 },
+        { idx: 2, name: 'Mapan', maxStaff: 9, mult: 2.5, upgradeCostMult: 4.0 },
+        { idx: 3, name: 'Raksasa', maxStaff: 12, mult: 4.0, upgradeCostMult: 0 }
+      ];
+      const UNIFORM_RANKS_OFF = ['Ipda / Letda', 'AKP / Kapten', 'Kompol / Mayor', 'Kombes / Kolonel', 'Brigjen / Laksma', 'Kapolri / Panglima TNI'];
+      const UNIFORM_RANKS_NON = ['Bripda / Prada', 'Briptu / Pratu', 'Brigadir / Serka', 'Aiptu / Peltu', 'Ipda / Letda'];
+      const JAKSA_RANKS = ['Jaksa Pratama', 'Jaksa Muda', 'Jaksa Madya', 'Kepala Kejari', 'Kepala Kejati', 'Jaksa Agung'];
+
+      function chooseSmaTrack(trackId) {
+        const t = SMA_TRACKS.find(x => x.id === trackId);
+        if (!t) return;
+        if (state.stats.cerdas < t.minCerdas) return showToast(`Minimal Cerdas ${t.minCerdas} untuk ${t.name}.`);
+        if (state.cash < t.cost) return showToast(`Biaya butuh ${fmtRp(t.cost)}.`);
+        state.cash -= t.cost;
+        state.edu.smaTrack = t.name;
+        state.edu.current = t.name;
+        state.edu.yearsLeft = 3;
+        state.edu.ipk = t.ipk;
+        adjustStat('cerdas', t.cerdas);
+        adjustStat('karisma', t.karisma);
+        adjustStat('integritas', t.integ);
+        if (t.net) state.network += t.net;
+        addLog(`Masuk jalur pendidikan menengah: ${t.name}.`, 'good');
+        sfx.good(); showToast(`Terdaftar di ${t.name}!`);
+        render(); saveGame();
+      }
+
+      function workHardJob() {
+        if (!state.job) return;
+        if (state.inJailYears > 0) return showToast('Tidak bisa bekerja saat dipenjara.');
+        if (!spendTime(1)) return;
+        state.job.lvl = state.job.lvl || 0;
+        state.job.perf = state.job.perf || 0;
+        const gain = rand(28, 42) + Math.round(state.stats.cerdas * 0.08);
+        state.job.perf += gain;
+        adjustStat('cerdas', 1);
+        if (state.job.perf >= 100 && state.job.lvl < JOB_LEVELS.length - 1) {
+          state.job.perf = 0;
+          state.job.lvl += 1;
+          state.job.salaryMo = Math.round(state.job.salaryMo * 1.28);
+          addLog(`NAIK JABATAN di ${state.job.title}! Kini ${JOB_LEVELS[state.job.lvl]} (${fmtRp(state.job.salaryMo)}/bln).`, 'good');
+          sfx.good(); showToast(`Promosi! ${JOB_LEVELS[state.job.lvl]}!`);
+        } else {
+          state.job.perf = Math.min(100, state.job.perf);
+          sfx.click(); showToast(`Kerja keras! Kinerja promosi ${state.job.perf}%.`);
+        }
+        render(); saveGame();
+      }
+
+      function expandBusiness(uid) {
+        const b = state.businesses.find(x => x.uid === uid);
+        if (!b) return;
+        b.stage = b.stage || 0;
+        if (b.stage >= BIZ_STAGES.length - 1) return showToast('Usaha sudah mencapai skala Raksasa!');
+        const curSt = BIZ_STAGES[b.stage];
+        const upCost = Math.round(b.cost * curSt.upgradeCostMult);
+        if (state.cash < upCost) return showToast(`Modal ekspansi butuh ${fmtRp(upCost)}.`);
+        state.cash -= upCost;
+        b.stage += 1;
+        b.cost = Math.round(b.cost + upCost * 0.75);
+        const newSt = BIZ_STAGES[b.stage];
+        addLog(`Usaha ${b.name} berhasil ekspansi menjadi skala ${newSt.name}! (Maks ${newSt.maxStaff} karyawan)`, 'good');
+        sfx.good(); showToast(`${b.name} kini skala ${newSt.name}!`);
+        render(); saveGame();
+      }
+
+      function hireBizStaff(uid) {
+        const b = state.businesses.find(x => x.uid === uid);
+        if (!b) return;
+        b.stage = b.stage || 0;
+        b.staff = b.staff || 0;
+        const st = BIZ_STAGES[b.stage];
+        if (b.staff >= st.maxStaff) return showToast(`Batas karyawan stage ${st.name} penuh (${st.maxStaff}). Ekspansi dulu!`);
+        const fee = 8000000 * (b.stage + 1);
+        if (state.cash < fee) return showToast(`Biaya rekrutmen butuh ${fmtRp(fee)}.`);
+        state.cash -= fee;
+        b.staff += 1;
+        addLog(`Merekrut 1 karyawan baru untuk ${b.name} (${b.staff}/${st.maxStaff}).`, 'good');
+        sfx.click(); showToast(`Karyawan ${b.name}: ${b.staff}/${st.maxStaff} (+8% laba).`);
+        render(); saveGame();
+      }
+
+      function hireBizDirector(uid) {
+        const b = state.businesses.find(x => x.uid === uid);
+        if (!b) return;
+        if (b.hasDirector) return showToast('Usaha ini sudah dikelola Direktur profesional.');
+        const fee = Math.max(50000000, Math.round(b.cost * 0.25));
+        if (state.cash < fee) return showToast(`Biaya rekrut Direktur butuh ${fmtRp(fee)}.`);
+        state.cash -= fee;
+        b.hasDirector = true;
+        addLog(`Merekrut Direktur profesional untuk ${b.name}. Risiko KPK usaha ini kini 0 (bebas konflik kepentingan)!`, 'good');
+        sfx.good(); showToast('Direktur direkrut! Usaha aman dari risiko KPK.');
+        render(); saveGame();
+      }
+
+      function promoteUniform() {
+        if (!state.uniform || !spendTime(1)) return;
+        state.uniform.rankIdx = state.uniform.rankIdx || 0;
+        state.uniform.perf = (state.uniform.perf || 0) + rand(30, 45);
+        const list = state.uniform.officer ? UNIFORM_RANKS_OFF : UNIFORM_RANKS_NON;
+        if (state.uniform.rankIdx >= list.length - 1) return showToast('Sudah di pangkat tertinggi jalur ini!');
+        if (state.uniform.perf >= 100 && state.stats.integritas >= 55) {
+          state.uniform.perf = 0;
+          state.uniform.rankIdx += 1;
+          state.uniform.rank = list[state.uniform.rankIdx];
+          state.uniform.salaryMo = Math.round(state.uniform.salaryMo * 1.32);
+          adjustStat('populer', 4);
+          addLog(`NAIK PANGKAT di ${state.uniform.group}: resmi menjadi ${state.uniform.rank}!`, 'good');
+          sfx.good(); showToast(`Pangkat baru: ${state.uniform.rank}!`);
+        } else {
+          sfx.click(); showToast(`Kinerja dinas ${Math.min(100, state.uniform.perf)}% (Integritas min. 55).`);
+        }
+        render(); saveGame();
+      }
+
+      function promoteProsecutor() {
+        if (!state.prosecutor || !spendTime(1)) return;
+        state.prosecutor.rankIdx = state.prosecutor.rankIdx || 0;
+        state.prosecutor.perf = (state.prosecutor.perf || 0) + rand(30, 45);
+        if (state.prosecutor.rankIdx >= JAKSA_RANKS.length - 1) return showToast('Sudah menjabat Jaksa Agung!');
+        if (state.prosecutor.perf >= 100 && state.stats.integritas >= 65) {
+          state.prosecutor.perf = 0;
+          state.prosecutor.rankIdx += 1;
+          state.prosecutor.rank = JAKSA_RANKS[state.prosecutor.rankIdx];
+          state.prosecutor.salaryMo = Math.round(state.prosecutor.salaryMo * 1.34);
+          adjustStat('populer', 5);
+          addLog(`NAIK PANGKAT di Kejaksaan RI: resmi menjadi ${state.prosecutor.rank}!`, 'good');
+          sfx.good(); showToast(`Jabatan baru: ${state.prosecutor.rank}!`);
+        } else {
+          sfx.click(); showToast(`Kinerja kejaksaan ${Math.min(100, state.prosecutor.perf)}% (Integritas min. 65).`);
+        }
+        render(); saveGame();
+      }
+
+      function promoteInstitutionChief() {
+        if (!state.institution || !spendTime(1)) return;
+        if (state.institution.isChief) return showToast('Sudah menjabat Ketua lembaga ini!');
+        if (state.institution.years < 2 || state.stats.integritas < 80) {
+          return showToast('Syarat Ketua: masa kerja ≥ 2 th & Integritas ≥ 80.');
+        }
+        state.institution.isChief = true;
+        state.institution.name = 'Ketua ' + state.institution.name.replace(/^(Hakim |Komisioner |Anggota )/, '');
+        state.institution.salaryMo = Math.round(state.institution.salaryMo * 1.3);
+        adjustStat('populer', 10);
+        addLog(`Terpilih menjadi ${state.institution.name}!`, 'good');
+        sfx.good(); showToast(`Resmi menjadi ${state.institution.name}!`);
+        render(); saveGame();
+      }
+
+      function adoptChild() {
+        if (state.age < 21) return showToast('Minimal usia 21 tahun untuk mengangkat anak.');
+        const cost = 250000000;
+        if (state.cash < cost) return showToast('Biaya angkat anak cukup besar: Rp 250 jt.');
+        if (state.family.children.length >= 5) return showToast('Sudah memiliki maksimal 5 anak.');
+        state.cash -= cost;
+        const g = Math.random() < 0.5 ? 'L' : 'P';
+        const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${state.lastName}`;
+        const age = rand(1, 7);
+        state.family.children.push({ name: nm, gender: g, age, adopted: true });
+        adjustStat('bahagia', 12);
+        adjustStat('integritas', 5);
+        addLog(`Mengangkat anak bernama ${nm} (${age} th) dengan biaya Rp 250 jt.`, 'good');
+        sfx.good(); showToast(`Selamat! ${nm} resmi menjadi bagian keluarga.`);
+        render(); saveGame();
+      }
+
+      function startCampaignAction(actType) {
+        const ac = state.activeCampaign;
+        if (!ac || !spendTime(1)) return;
+        if (actType === 'blusukan') {
+          ac.score += 8; ac.steps += 1;
+          adjustStat('populer', 4); adjustStat('integritas', 2);
+          showToast('Blusukan kampanye selesai (+8% peluang).');
+        } else if (actType === 'debat') {
+          const b = 6 + Math.round((state.stats.cerdas + state.stats.karisma) * 0.06);
+          ac.score += b; ac.steps += 1;
+          adjustStat('populer', 5);
+          showToast(`Debat publik selesai (+${b}% peluang).`);
+        } else if (actType === 'iklan') {
+          if (state.cash < 500000000) return showToast('Butuh biaya iklan Rp 500 jt.');
+          state.cash -= 500000000;
+          ac.score += 12; ac.steps += 1;
+          showToast('Iklan media masif tayang (+12% peluang).');
+        } else if (actType === 'koalisi') {
+          ac.score += 7 + (state.coalitionIds || []).length * 2; ac.steps += 1;
+          state.network += 3;
+          showToast('Konsolidasi koalisi rampung (+peluang).');
+        }
+        sfx.click(); render(); saveGame();
+      }
+
+      function finishActiveCampaign() {
+        const ac = state.activeCampaign;
+        if (!ac) return;
+        const off = OFFICES.find(o => o.id === ac.officeId);
+        state.activeCampaign = null;
+        if (off) {
+          resolveElection(off, 0, ac.score, ac.intDelta, ac.kpkDelta);
+        }
+        render(); saveGame();
+      }
+
       function addConflictRival(reason, nameOpt, partyIdOpt) {
         state.rivals = state.rivals || [];
         const g = Math.random() < 0.65 ? 'L' : 'P';
@@ -2116,7 +2330,9 @@
 
       // ---------- CAREER & EDUCATION ----------
       function startCollege(major, level) {
-        const cost = level === 'S1' ? 18000000 : 28000000;
+        const cost = level === 'S1' ? 18000000 : (level === 'S2' ? 28000000 : 48000000);
+        if (level === 'S2' && state.edu.ipk < 3.0) return showToast('Syarat S2: IPK minimal 3.00.');
+        if (level === 'S3' && (state.edu.ipk < 3.25 || state.stats.cerdas < 70)) return showToast('Syarat S3: IPK ≥ 3.25 & Cerdas ≥ 70.');
         if (state.cash < cost) {
           showToast(`Biaya kuliah butuh ${fmtRp(cost)}.`);
           return;
@@ -2127,8 +2343,8 @@
         }
         state.cash -= cost;
         state.edu.current = `${level} ${major}`;
-        state.edu.yearsLeft = level === 'S1' ? 4 : 2;
-        state.edu.ipk = 3.1;
+        state.edu.yearsLeft = level === 'S1' ? 4 : (level === 'S2' ? 2 : 3);
+        state.edu.ipk = level === 'S1' ? 3.15 : (level === 'S2' ? 3.25 : 3.35);
         addLog(`Mendaftar kuliah ${level} ${major}.`, 'good');
         sfx.good();
         showToast(`Kuliah ${level} ${major} dimulai.`);
@@ -2438,17 +2654,43 @@
         if (state.age < 21) return showToast('Minimal usia 21 tahun.');
         if (isNeutralLocked()) return showToast('Tidak bisa mendirikan partai saat wajib netral.');
         if (state.cash < 10000000000) return showToast('Butuh dana Rp 10 M untuk mendirikan partai.');
-        const pName = `Partai ${state.lastName} Bersatu`;
-        const pId = 'P' + state.lastName.slice(0, 2).toUpperCase();
-        state.cash -= 10000000000;
-        state.customParty = { id: pId, name: pName, ideologi: 'Nasionalis', status: 'Partai baru', share: 4.5, color: '#9D174D' };
-        state.party = { id: pId, name: pName, rankIdx: 5, isCustom: true, support: 4.5 };
-        adjustStat('populer', 12);
-        addLog(`Mendirikan partai politik baru: ${pName} dan langsung menjadi Ketua Umum!`, 'good');
-        sfx.good();
-        showToast(`${pName} resmi terdaftar!`);
-        render();
-        saveGame();
+        openModal(
+          'Dirikan Partai Politik Baru',
+          `<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+            <label style="font-size:0.76rem;font-weight:700">Nama Partai</label>
+            <input id="cp-name" class="form-input" type="text" value="Partai ${state.lastName} Bersatu" maxlength="32" />
+            <label style="font-size:0.76rem;font-weight:700">Singkatan (2–4 huruf)</label>
+            <input id="cp-code" class="form-input" type="text" value="P${state.lastName.slice(0,2).toUpperCase()}" maxlength="4" />
+            <label style="font-size:0.76rem;font-weight:700">Ideologi</label>
+            <select id="cp-ideo" class="form-select">
+              <option value="Nasionalis">Nasionalis</option>
+              <option value="Kerakyatan">Kerakyatan</option>
+              <option value="Islam">Islam</option>
+              <option value="Progresif muda">Progresif muda</option>
+            </select>
+            <label style="font-size:0.76rem;font-weight:700">Warna Partai</label>
+            <input id="cp-color" type="color" value="#9D174D" style="width:100%;height:38px;border:none;border-radius:10px;cursor:pointer" />
+          </div>`,
+          [
+            {
+              label: 'Resmikan Partai (Rp 10 M)',
+              sub: 'Otomatis menjadi Ketua Umum',
+              onClick: () => {
+                const nm = (document.getElementById('cp-name') || {}).value?.trim() || `Partai ${state.lastName} Bersatu`;
+                const cd = ((document.getElementById('cp-code') || {}).value?.trim() || 'PPB').toUpperCase();
+                const ideo = (document.getElementById('cp-ideo') || {}).value || 'Nasionalis';
+                const col = (document.getElementById('cp-color') || {}).value || '#9D174D';
+                state.cash -= 10000000000;
+                state.customParty = { id: cd, name: nm, ideologi: ideo, status: 'Partai baru', share: 4.5, color: col };
+                state.party = { id: cd, name: nm, rankIdx: 5, isCustom: true, support: 4.5 };
+                adjustStat('populer', 12);
+                addLog(`Mendirikan partai politik baru: ${nm} (${cd}) dan langsung menjadi Ketua Umum!`, 'good');
+                sfx.good(); showToast(`${nm} resmi terdaftar!`);
+              }
+            },
+            { label: 'Batal' }
+          ]
+        );
       }
 
       function runElection(officeId) {
@@ -2467,21 +2709,21 @@
           `Biaya kampanye standar <strong>${fmtRp(off.campaignCost)}</strong>. Pilih strategi kampanye untuk pemilu serentak ${state.year}:`,
           [
             {
-              label: 'Kampanye Bersih & Blusukan',
-              sub: `Biaya ${fmtRp(off.campaignCost)} · +Integritas, lanjut ke Simulasi Debat Publik`,
-              onClick: () => openDebateModal(off, off.campaignCost, 0, 2, 0)
+              label: 'Daftar Kampanye Bersih & Blusukan',
+              sub: `Biaya ${fmtRp(off.campaignCost)} · Mulai proses debat & blusukan pakai waktu politik`,
+              onClick: () => { state.cash -= off.campaignCost; state.activeCampaign = { officeId: off.id, title: off.title, score: 0, steps: 0, intDelta: 2, kpkDelta: 0 }; showToast('Kampanye dimulai! Lakukan tahapan di tab Pencalonan.'); }
             },
             {
-              label: 'Kampanye Masif & Iklan TV',
-              sub: `Biaya ${fmtRp(off.campaignCost * 1.5)} · Peluang +14%, lanjut ke Simulasi Debat`,
+              label: 'Daftar Kampanye Masif & Iklan TV',
+              sub: `Biaya ${fmtRp(off.campaignCost * 1.5)} · Bonus awal +12%`,
               disabled: state.cash < off.campaignCost * 1.5,
-              onClick: () => openDebateModal(off, off.campaignCost * 1.5, 14, 0, 0)
+              onClick: () => { state.cash -= off.campaignCost * 1.5; state.activeCampaign = { officeId: off.id, title: off.title, score: 12, steps: 0, intDelta: 0, kpkDelta: 0 }; showToast('Kampanye masif dimulai!'); }
             },
             {
-              label: 'Serangan Fajar (Uang Haram)',
-              sub: `Biaya ${fmtRp(off.campaignCost * 1.2)} · Peluang +22%, Integritas -14, Risiko KPK +25`,
+              label: 'Daftar + Serangan Fajar (Uang Haram)',
+              sub: `Biaya ${fmtRp(off.campaignCost * 1.2)} · Bonus +20%, Integritas -14, Risiko KPK +25`,
               disabled: state.cash < off.campaignCost * 1.2,
-              onClick: () => openDebateModal(off, off.campaignCost * 1.2, 22, -14, 25)
+              onClick: () => { state.cash -= off.campaignCost * 1.2; state.activeCampaign = { officeId: off.id, title: off.title, score: 20, steps: 0, intDelta: -14, kpkDelta: 25 }; showToast('Kampanye dimulai (rawan KPK!).'); }
             },
             { label: 'Batal', sub: 'Kembali ke daftar pencalonan' }
           ]
@@ -2956,6 +3198,8 @@
             else if (cur === 'SMA') { state.edu.completed = 'SMA'; state.edu.current = 'SMA (Lulus)'; addLog('Lulus SMA! Semua jabatan politik kini memenuhi syarat pendidikan.', 'good'); }
             else if (cur.startsWith('S1')) { state.edu.completed = 'S1'; state.edu.current = cur + ' (Lulus)'; adjustStat('cerdas', 8); addLog(`Wisuda ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
             else if (cur.startsWith('S2')) { state.edu.completed = 'S2'; state.edu.current = cur + ' (Lulus)'; adjustStat('cerdas', 10); adjustStat('karisma', 4); addLog(`Wisuda ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
+            else if (cur.startsWith('S3')) { state.edu.completed = 'S3'; state.edu.current = cur + ' (Lulus)'; adjustStat('cerdas', 12); adjustStat('karisma', 6); adjustStat('populer', 5); addLog(`Wisuda Doktor ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
+            else if (['SMA Negeri', 'SMA Swasta', 'SMK', 'Pesantren'].includes(cur)) { state.edu.completed = 'SMA'; state.edu.current = cur + ' (Lulus)'; addLog(`Lulus ${cur}! Semua jabatan politik kini memenuhi syarat pendidikan.`, 'good'); }
           }
         }
 
@@ -3041,10 +3285,13 @@
         // Business yields & KPK risk (affected by economic cycle)
         const econMult = state.econCycle ? state.econCycle.mult : 1.0;
         state.businesses.forEach(b => {
+          const st = BIZ_STAGES[b.stage || 0];
+          const staffBonus = 1 + (b.staff || 0) * 0.08;
           const swing = (0.75 + Math.random() * 0.5 + (state.traitId === 'Cerdik' ? 0.08 : 0)) * econMult;
-          const profit = Math.round(b.cost * b.yieldRate * swing);
-          income += profit;
-          if (state.office && b.kpkRisk) {
+          const profit = Math.round(b.cost * b.yieldRate * st.mult * staffBonus * swing);
+          const dirSalary = b.hasDirector ? 36000000 : 0;
+          income += Math.max(0, profit - dirSalary);
+          if (state.office && b.kpkRisk && !b.hasDirector) {
             state.kpkRisk = clamp(state.kpkRisk + b.kpkRisk);
           }
         });
@@ -3433,9 +3680,21 @@
                   `).join('')}
                 </div>
               </div>` : ''}
+            ${state.edu.completed === 'SMP' && (!state.edu.smaTrack) ? `
+              <div class="card">
+                <div class="card-header"><h3 class="card-title">Pilih Jalur SMA / Setara (3 tahun)</h3></div>
+                <div class="item-list">
+                  ${SMA_TRACKS.map(t => `
+                    <div class="action-row">
+                      <div class="action-row-main"><div class="action-row-title">${t.name}</div><div class="action-row-desc">${t.desc}</div></div>
+                      <button type="button" class="btn-sm btn-primary" data-sma="${t.id}">Pilih</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>` : ''}
             ${EDU_RANK[state.edu.completed] === 4 ? `
               <div class="card">
-                <div class="card-header"><h3 class="card-title">Daftar Kuliah S2 (2 tahun · Rp 28 jt)</h3></div>
+                <div class="card-header"><h3 class="card-title">Daftar Kuliah S2 (2 th · Rp 28 jt · IPK ≥ 3.00)</h3></div>
                 <div class="item-list">
                   ${['Kebijakan Publik', 'Ilmu Hukum', 'Manajemen'].map(m => `
                     <div class="action-row">
@@ -3445,10 +3704,32 @@
                   `).join('')}
                 </div>
               </div>` : ''}
+            ${EDU_RANK[state.edu.completed] === 5 ? `
+              <div class="card">
+                <div class="card-header"><h3 class="card-title">Daftar Kuliah S3 / Doktor (3 th · Rp 48 jt · IPK ≥ 3.25 · Cerdas ≥ 70)</h3></div>
+                <div class="item-list">
+                  ${['Ilmu Politik', 'Hukum Tata Negara', 'Kebijakan Publik'].map(m => `
+                    <div class="action-row">
+                      <div class="action-row-main"><div class="action-row-title">S3 ${m}</div></div>
+                      <button type="button" class="btn-sm btn-primary" data-edu="S3:${m}">Daftar</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>` : ''}
           `;
         } else if (sub === 'pekerjaan') {
           body = `
-            ${state.job ? `<div class="card"><div class="card-header"><div><h3 class="card-title">Pekerjaan saat ini: ${state.job.title}</h3><p class="card-subtitle">${fmtRp(state.job.salaryMo)}/bulan · ${state.job.years} th</p></div><button type="button" class="btn-sm btn-danger" id="btn-resign-job">Resign</button></div></div>` : ''}
+            ${state.job ? `<div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">${state.job.title} <span class="tag tag-gold">${JOB_LEVELS[state.job.lvl || 0]}</span></h3>
+                  <p class="card-subtitle">${fmtRp(state.job.salaryMo)}/bulan · ${state.job.years} th · Kinerja ${state.job.perf || 0}%</p>
+                </div>
+                <button type="button" class="btn-sm btn-danger" id="btn-resign-job">Resign</button>
+              </div>
+              <div class="progress-bar-lg" style="margin-bottom:10px"><div style="width:${state.job.perf || 0}%;background:var(--gold)"></div></div>
+              <button type="button" class="btn-sm btn-primary" id="btn-work-hard" ${state.timeLeft <= 0 || state.inJailYears > 0 ? 'disabled' : ''}>Bekerja keras (1 waktu → naik jabatan)</button>
+            </div>` : ''}
             <div class="card">
               <div class="card-header"><h3 class="card-title">Lowongan Kerja</h3></div>
               <p class="section-note" style="margin-bottom:10px">Lamaran memakai 1 waktu. CPNS hanya bisa dicoba sekali setahun. ASN wajib netral (tidak boleh masuk partai).</p>
@@ -3471,15 +3752,25 @@
               <div class="card">
                 <div class="card-header"><h3 class="card-title">Usaha Dimiliki (${state.businesses.length})</h3></div>
                 <div class="item-list">
-                  ${state.businesses.map(b => `
-                    <div class="action-row">
-                      <div class="action-row-main">
-                        <div class="action-row-title">${b.name}</div>
-                        <div class="action-row-desc">Nilai ${fmtRp(b.cost)} · Hasil ~${Math.round(b.yieldRate * 100)}%/th</div>
+                  ${state.businesses.map(b => {
+                    const st = BIZ_STAGES[b.stage || 0];
+                    const upCost = Math.round(b.cost * st.upgradeCostMult);
+                    const estProfit = Math.round(b.cost * b.yieldRate * st.mult * (1 + (b.staff || 0) * 0.08));
+                    return `<div class="action-row" style="flex-direction:column;align-items:stretch;gap:8px">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+                        <div class="action-row-main">
+                          <div class="action-row-title">${b.name} <span class="tag tag-gold">${st.name}</span> ${b.hasDirector ? '<span class="tag tag-good">Direktur Aktif</span>' : ''}</div>
+                          <div class="action-row-desc">Nilai ${fmtRp(b.cost)} · Est. laba ${fmtRp(estProfit)}/th · Karyawan ${b.staff || 0}/${st.maxStaff}</div>
+                        </div>
+                        <button type="button" class="btn-sm btn-outline" data-sell-biz="${b.uid}">Jual</button>
                       </div>
-                      <button type="button" class="btn-sm btn-outline" data-sell-biz="${b.uid}">Jual</button>
-                    </div>
-                  `).join('')}
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="btn-sm btn-primary" data-exp-biz="${b.uid}" ${b.stage >= 3 ? 'disabled' : ''}>${b.stage >= 3 ? 'Skala Maks' : `Ekspansi (${fmtRp(upCost)})`}</button>
+                        <button type="button" class="btn-sm btn-outline" data-staff-biz="${b.uid}" ${(b.staff || 0) >= st.maxStaff ? 'disabled' : ''}>Rekrut Karyawan</button>
+                        <button type="button" class="btn-sm btn-success" data-dir-biz="${b.uid}" ${b.hasDirector ? 'disabled' : ''}>${b.hasDirector ? 'Aman KPK' : 'Rekrut Direktur'}</button>
+                      </div>
+                    </div>`;
+                  }).join('')}
                 </div>
               </div>` : ''}
             <div class="card">
@@ -3499,7 +3790,7 @@
           `;
         } else if (sub === 'tnipolri') {
           body = `
-            ${state.uniform ? `<div class="card"><div class="card-header"><div><h3 class="card-title">${state.uniform.rank} (${state.uniform.group})</h3><p class="card-subtitle">${fmtRp(state.uniform.salaryMo)}/bulan · Wajib netral</p></div><button type="button" class="btn-sm btn-danger" id="btn-resign-uniform">Pensiun dini</button></div></div>` : ''}
+            ${state.uniform ? `<div class="card"><div class="card-header"><div><h3 class="card-title">${state.uniform.rank} (${state.uniform.group})</h3><p class="card-subtitle">${fmtRp(state.uniform.salaryMo)}/bulan · Kinerja ${state.uniform.perf || 0}% · Wajib netral</p></div><button type="button" class="btn-sm btn-danger" id="btn-resign-uniform">Pensiun dini</button></div><button type="button" class="btn-sm btn-primary" id="btn-promote-uni" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ajukan Kenaikan Pangkat (1 waktu)</button></div>` : ''}
             <div class="card">
               <div class="card-header"><h3 class="card-title">Jalur TNI / Polri</h3></div>
               <p class="section-note" style="margin-bottom:10px">Wajib netral selama aktif; pensiun usia 58 (perwira tinggi 63). Suap taruna Rp 400 jt pasti lolos, tapi Integritas -10 dan berisiko terbongkar.</p>
@@ -3521,7 +3812,7 @@
           `;
         } else if (sub === 'lembaga') {
           body = `
-            ${state.institution ? `<div class="card"><div class="card-header"><div><h3 class="card-title">${state.institution.name}</h3><p class="card-subtitle">${fmtRp(state.institution.salaryMo)}/bln</p></div></div></div>` : ''}
+            ${state.institution ? `<div class="card"><div class="card-header"><div><h3 class="card-title">${state.institution.name}</h3><p class="card-subtitle">${fmtRp(state.institution.salaryMo)}/bln · Masa kerja ${state.institution.years} th</p></div></div>${state.institution.isChief ? '' : `<button type="button" class="btn-sm btn-primary" id="btn-promote-inst" ${state.timeLeft <= 0 ? 'disabled' : ''}>Ajukan Jadi Ketua (≥2 th, Integritas ≥80)</button>`}</div>` : ''}
             <div class="card">
               <div class="card-header"><h3 class="card-title">Lembaga Negara</h3></div>
               <p class="section-note" style="margin-bottom:10px">Dipilih lewat uji kelayakan DPR, wajib netral, butuh integritas tinggi & Risiko KPK rendah.</p>
@@ -3543,7 +3834,7 @@
             <div class="card">
               <div class="card-header"><h3 class="card-title">Kejaksaan RI</h3></div>
               <p class="section-note" style="margin-bottom:10px">ASN di Kejaksaan RI, wajib netral, naik pangkat dari Jaksa Pratama sampai Jaksa Agung, pensiun usia 60.</p>
-              ${state.prosecutor ? `<p class="card-subtitle" style="font-weight:700;color:var(--good)">Aktif: ${state.prosecutor.rank} (${fmtRp(state.prosecutor.salaryMo)}/bln)</p>` : `<button type="button" class="btn-sm btn-primary" id="btn-apply-jaksa">Ikut seleksi jaksa (min. 21 th)</button>`}
+              ${state.prosecutor ? `<p class="card-subtitle" style="font-weight:700;color:var(--good);margin-bottom:8px">Aktif: ${state.prosecutor.rank} (${fmtRp(state.prosecutor.salaryMo)}/bln · Kinerja ${state.prosecutor.perf || 0}%)</p><button type="button" class="btn-sm btn-primary" id="btn-promote-jaksa" ${state.timeLeft <= 0 ? 'disabled' : ''}>Kerja & Naik Pangkat (1 waktu)</button>` : `<button type="button" class="btn-sm btn-primary" id="btn-apply-jaksa">Ikut seleksi jaksa (min. 21 th)</button>`}
             </div>
           `;
         }
@@ -3664,7 +3955,24 @@
         } else if (sub === 'pencalonan') {
           const isOpen = state.year === state.nextElectionYear;
           const retiredPres = state.hasBeenPresident && !state.office;
+          const ac = state.activeCampaign;
           body = `
+            ${ac ? `
+              <div class="card" style="border:2px solid var(--gold);background:var(--gold-soft)">
+                <div class="card-header">
+                  <div>
+                    <h3 class="card-title">Kampanye Aktif: ${ac.title}</h3>
+                    <p class="card-subtitle">Tahap dilakukan: ${ac.steps} · Bonus peluang terkumpul: +${ac.score}% · Sisa waktu: ${state.timeLeft}</p>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+                  <button type="button" class="btn-sm btn-outline" data-camp="blusukan" ${state.timeLeft <= 0 ? 'disabled' : ''}>Blusukan (1 waktu)</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="debat" ${state.timeLeft <= 0 ? 'disabled' : ''}>Debat Publik (1 waktu)</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="iklan" ${state.timeLeft <= 0 ? 'disabled' : ''}>Iklan TV (Rp 500 jt)</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="koalisi" ${state.timeLeft <= 0 ? 'disabled' : ''}>Konsolidasi Koalisi</button>
+                </div>
+                <button type="button" class="btn-sm btn-dark" id="btn-finish-camp" style="width:100%">Lihat Hasil Pemilihan</button>
+              </div>` : ''}
             <div class="card">
               <div class="card-header">
                 <div>
@@ -3973,7 +4281,8 @@
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
                 <button type="button" class="btn-sm btn-primary" id="btn-find-partner" ${state.age < 18 || state.family.spouse ? 'disabled' : ''}>Cari pasangan</button>
                 <button type="button" class="btn-sm btn-outline" id="btn-have-child" ${!state.family.spouse ? 'disabled' : ''}>Punya anak</button>
-                <button type="button" class="btn-sm btn-outline" id="btn-fam-time" ${state.age < 18 ? 'disabled' : ''}>Waktu keluarga</button>
+                <button type="button" class="btn-sm btn-outline" id="btn-adopt-child" ${state.age < 21 ? 'disabled' : ''}>Angkat anak (Rp 250 jt)</button>
+                <button type="button" class="btn-sm btn-outline" id="btn-fam-time" ${!state.family.spouse ? 'disabled' : ''}>Waktu keluarga</button>
               </div>
               <p class="section-note" style="margin-top:10px">Saat karakter meninggal, permainan berlanjut melalui anak pilihan beserta harta warisannya.</p>
             </div>
@@ -4086,6 +4395,23 @@
         if (jumpMap) jumpMap.addEventListener('click', () => { state.ui.politikSub = 'partai'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
         const retBtn = document.getElementById('btn-retire-heir');
         if (retBtn) retBtn.addEventListener('click', retireToHeirNow);
+        mc.querySelectorAll('[data-sma]').forEach(b => b.addEventListener('click', () => chooseSmaTrack(b.dataset.sma)));
+        const workHardBtn = document.getElementById('btn-work-hard');
+        if (workHardBtn) workHardBtn.addEventListener('click', workHardJob);
+        mc.querySelectorAll('[data-exp-biz]').forEach(b => b.addEventListener('click', () => expandBusiness(Number(b.dataset.expBiz))));
+        mc.querySelectorAll('[data-staff-biz]').forEach(b => b.addEventListener('click', () => hireBizStaff(Number(b.dataset.staffBiz))));
+        mc.querySelectorAll('[data-dir-biz]').forEach(b => b.addEventListener('click', () => hireBizDirector(Number(b.dataset.dirBiz))));
+        const proUni = document.getElementById('btn-promote-uni');
+        if (proUni) proUni.addEventListener('click', promoteUniform);
+        const proJaksa = document.getElementById('btn-promote-jaksa');
+        if (proJaksa) proJaksa.addEventListener('click', promoteProsecutor);
+        const proInst = document.getElementById('btn-promote-inst');
+        if (proInst) proInst.addEventListener('click', promoteInstitutionChief);
+        mc.querySelectorAll('[data-camp]').forEach(b => b.addEventListener('click', () => startCampaignAction(b.dataset.camp)));
+        const finCamp = document.getElementById('btn-finish-camp');
+        if (finCamp) finCamp.addEventListener('click', finishActiveCampaign);
+        const adoptBtn = document.getElementById('btn-adopt-child');
+        if (adoptBtn) adoptBtn.addEventListener('click', adoptChild);
         const safariBtn = document.getElementById('btn-safari-prov');
         if (safariBtn) safariBtn.addEventListener('click', () => safariProvince(state.selectedProv));
         mc.querySelectorAll('[data-guide-child]').forEach(b => b.addEventListener('click', () => {
