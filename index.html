@@ -575,49 +575,55 @@
     .istana-title { font-size: 0.98rem; font-weight: 800; margin: 0; }
     .istana-sub { font-size: 0.75rem; color: rgba(255, 244, 224, 0.88); margin: 2px 0 0; }
 
-    /* 38 Province Cartogram Tile Map */
+    /* 38 Province Cartogram Tile Map (fit width, no horizontal scroll) */
     .prov-map-scroll {
-      overflow-x: auto;
-      padding: 4px 0 6px;
-      -webkit-overflow-scrolling: touch;
+      overflow: hidden;
+      padding: 2px 0 4px;
     }
     .prov-grid {
       display: grid;
-      grid-template-columns: repeat(15, minmax(36px, 1fr));
-      grid-template-rows: repeat(6, 36px);
-      gap: 3px;
-      min-width: 560px;
-      margin-top: 6px;
+      grid-template-columns: repeat(14, minmax(0, 1fr));
+      grid-template-rows: repeat(6, 26px);
+      gap: 2px;
+      width: 100%;
+      margin-top: 4px;
     }
     .prov-tile {
-      border-radius: 6px;
-      padding: 2px;
+      border-radius: 4px;
+      padding: 1px;
       text-align: center;
       color: #FFF;
-      font-size: 0.62rem;
+      font-size: 0.5rem;
       font-weight: 800;
-      line-height: 1.05;
-      border: 2px solid transparent;
+      line-height: 1;
+      border: 1.5px solid transparent;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      min-width: 0;
+      overflow: hidden;
       transition: transform 0.1s ease, box-shadow 0.1s ease;
     }
-    .prov-tile:hover { transform: scale(1.06); z-index: 2; }
+    .prov-tile:hover { transform: scale(1.08); z-index: 2; }
     .prov-tile.selected {
       border-color: #261A14;
-      transform: scale(1.08);
+      transform: scale(1.12);
       z-index: 3;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
     .prov-tile small {
-      display: block;
-      font-size: 0.48rem;
+      display: none;
+      font-size: 0.38rem;
       font-weight: 600;
       opacity: 0.92;
       margin-top: 1px;
       letter-spacing: -0.02em;
+    }
+    @media (min-width: 480px) {
+      .prov-grid { grid-template-rows: repeat(6, 30px); gap: 3px; }
+      .prov-tile { font-size: 0.58rem; border-radius: 5px; }
+      .prov-tile small { display: block; }
     }
     .party-breakdown {
       display: grid;
@@ -862,6 +868,25 @@
       height: 10px;
       border-radius: 50%;
       flex-shrink: 0;
+    }
+    .dpr-bar {
+      display: flex;
+      height: 16px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #E8DCCB;
+      border: 1px solid var(--border);
+      margin-top: 6px;
+    }
+    .dpr-seg-coal { background: var(--good); transition: width 0.25s ease; }
+    .dpr-seg-opp { background: var(--bad); transition: width 0.25s ease; }
+    .dpr-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-weight: 600;
+      margin-top: 4px;
+      color: var(--text-muted);
     }
     .hidden { display: none !important; }
   </style>
@@ -1258,10 +1283,7 @@
           provMap['JT'].topId = 'PGR';
           provMap['JT'].topPct = 20.2;
         }
-        const rivals = [
-          { name: `${pick(MALE_NAMES)} ${pick(LAST_NAMES)}`, partyId: pick(PARTIES).id, rel: 25, role: 'Tokoh muda' },
-          { name: `${pick(FEMALE_NAMES)} ${pick(LAST_NAMES)}`, partyId: pick(PARTIES).id, rel: 35, role: 'Aktivis daerah' }
-        ];
+        const rivals = [];
 
         return {
           generation: 1,
@@ -1314,6 +1336,10 @@
           presidentPensionMo: 0,
           coalitionIds: [],
           endorsedHistory: [],
+          enactedLaws: [],
+          cabinet: { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' },
+          hotIssue: { id: 'pangan', label: 'Harga Pangan', hint: 'Bansos & UU Subsidi Energi' },
+          econCycle: { id: 'stabil', label: 'Stabil', mult: 1.0 },
           currentPresident: { name: 'Lukman Purnomo', partyId: 'PGR' },
           nextElectionYear: 2029,
           inJailYears: 0,
@@ -1421,6 +1447,136 @@
         if (state.age <= 12) return 3;
         if (state.age <= 17) return 4;
         return 5;
+      }
+
+      const BILLS = [
+        { id: 'aset', title: 'UU Perampasan Aset Koruptor', desc: 'Sita aset koruptor tanpa tunggu vonis akhir. +Integritas, +Kepuasan besar, lobi oposisi lebih berat.', diff: 12, app: 10, integ: 8, pop: 7, kpk: -10, budgetDelta: 0 },
+        { id: 'subsidi', title: 'UU Subsidi Energi Rakyat', desc: 'Tekan harga BBM & listrik. +Kepuasan & Populer besar, namun membebani APBN.', diff: -6, app: 12, integ: 1, pop: 9, kpk: 0, budgetDelta: -120000000000000 },
+        { id: 'investasi', title: 'UU Cipta Kerja & Investasi', desc: 'Permudah izin usaha & tarik investor. +Anggaran besar, namun rawan kritik publik.', diff: 6, app: -5, integ: -2, pop: -3, kpk: 3, budgetDelta: 220000000000000 },
+        { id: 'pajak', title: 'UU Pajak Progresif', desc: 'Naikkan tarif pajak kelas atas untuk kas negara. +Anggaran & Integritas.', diff: 8, app: 4, integ: 4, pop: 3, kpk: -2, budgetDelta: 95000000000000 },
+        { id: 'dana_desa', title: 'UU Dana Desa Mandiri', desc: 'Tambah alokasi langsung ke desa. Mudah lolos & populer di daerah.', diff: -4, app: 8, integ: 2, pop: 7, kpk: 4, budgetDelta: -55000000000000 },
+        { id: 'pemekaran', title: 'UU Pemekaran Daerah Baru', desc: 'Bentuk provinsi/kabupaten baru. +Jaringan & Populer di daerah.', diff: 4, app: 5, integ: 0, pop: 5, kpk: 2, budgetDelta: -40000000000000 }
+      ];
+
+      function getDprCoalitionPct() {
+        const myParty = state.party ? getPartyById(state.party.id) : null;
+        const coalIds = new Set(state.coalitionIds || []);
+        if (myParty) coalIds.add(myParty.id);
+        let coalSum = 0, totalSum = 0;
+        const all = state.customParty ? [...PARTIES, state.customParty] : PARTIES;
+        all.forEach(p => {
+          const s = p.share || 4;
+          totalSum += s;
+          if (coalIds.has(p.id)) coalSum += s;
+        });
+        if (!totalSum) return 45;
+        const cabBonus = (state.office && state.office.id === 'presiden') ? getCabinetStats().dprDelta : 0;
+        return clamp(Math.round((coalSum / totalSum) * 100) + cabBonus, 12, 92);
+      }
+
+      const CABINET_POSTS = [
+        { id: 'ekonomi', name: 'Menteri Ekonomi' },
+        { id: 'hukum', name: 'Menteri Hukum & HAM' },
+        { id: 'kesehatan', name: 'Menteri Kesehatan' },
+        { id: 'pertahanan', name: 'Menteri Pertahanan' }
+      ];
+
+      const HOT_ISSUES = [
+        { id: 'pangan', label: 'Harga Pangan', hint: 'Cocok: Bansos / UU Subsidi Energi', matchGov: ['bansos', 'infra'], matchBill: ['subsidi', 'dana_desa'] },
+        { id: 'korupsi', label: 'Pemberantasan Korupsi', hint: 'Cocok: Audit / UU Perampasan Aset', matchGov: ['audit', 'angket'], matchBill: ['aset', 'pajak'] },
+        { id: 'kerja', label: 'Lapangan Kerja', hint: 'Cocok: Infrastruktur / UU Cipta Kerja', matchGov: ['infra', 'diplomasi'], matchBill: ['investasi', 'pemekaran'] },
+        { id: 'energi', label: 'Krisis Energi', hint: 'Cocok: Diplomasi / UU Subsidi Energi', matchGov: ['diplomasi', 'krisis'], matchBill: ['subsidi', 'investasi'] }
+      ];
+
+      const ECON_CYCLES = [
+        { id: 'resesi', label: 'Resesi', mult: 0.82, color: 'var(--bad)' },
+        { id: 'melambat', label: 'Melambat', mult: 0.92, color: 'var(--warn)' },
+        { id: 'stabil', label: 'Stabil', mult: 1.0, color: 'var(--good)' },
+        { id: 'tumbuh', label: 'Tumbuh', mult: 1.12, color: 'var(--good)' },
+        { id: 'booming', label: 'Booming', mult: 1.24, color: 'var(--good)' }
+      ];
+
+      function getCabinetStats() {
+        const cab = state.cabinet || { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' };
+        let tek = 0, koal = 0;
+        CABINET_POSTS.forEach(p => {
+          if (cab[p.id] === 'koalisi') koal += 1;
+          else tek += 1;
+        });
+        return { tek, koal, dprDelta: koal * 4 - tek * 3, kpkAnnual: Math.max(0, koal - 1) * 2, billBonus: tek * 3 };
+      }
+
+      function openCabinetModal() {
+        if (!state.office || state.office.id !== 'presiden') return showToast('Formatur kabinet khusus Presiden RI.');
+        state.cabinet = state.cabinet || { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' };
+        const st = getCabinetStats();
+        const body = `
+          <p style="margin-top:0">Atur tiap kursi antara <strong>Teknokrat Bersih</strong> (+kualitas RUU, +Kepuasan, koalisi DPR -3%) atau <strong>Jatah Koalisi</strong> (+kursi DPR +4%, risiko KPK naik bila terlalu banyak).</p>
+          <p style="font-size:0.8rem;color:var(--text)"><strong>Saat ini:</strong> ${st.tek} Teknokrat · ${st.koal} Koalisi · Dampak DPR ${st.dprDelta >= 0 ? '+' : ''}${st.dprDelta}% · Kualitas RUU +${st.billBonus}%</p>
+        `;
+        const choices = CABINET_POSTS.map(p => {
+          const cur = state.cabinet[p.id] || 'teknokrat';
+          const next = cur === 'teknokrat' ? 'koalisi' : 'teknokrat';
+          return {
+            label: `${p.name}: ${cur === 'teknokrat' ? 'Teknokrat Bersih' : 'Partai Koalisi'}`,
+            sub: `Ketuk untuk ubah ke ${next === 'teknokrat' ? 'Teknokrat Bersih' : 'Partai Koalisi'}`,
+            onClick: () => {
+              state.cabinet[p.id] = next;
+              if (next === 'teknokrat') { state.office.approval = clamp(state.office.approval + 2); }
+              else { state.kpkRisk = clamp(state.kpkRisk + 2); }
+              addLog(`Mengubah ${p.name} menjadi ${next === 'teknokrat' ? 'Teknokrat Bersih' : 'perwakilan Partai Koalisi'}.`);
+              sfx.click();
+              openCabinetModal();
+            }
+          };
+        });
+        choices.push({ label: 'Selesai & Simpan Kabinet' });
+        openModal('Formatur Kabinet Presiden', body, choices);
+      }
+
+      function safariProvince(provCode) {
+        if (!state.party) return showToast('Gabung atau dirikan partai dulu untuk safari politik.');
+        if (state.inJailYears > 0) return showToast('Tidak bisa safari saat dipenjara.');
+        const cost = 100000000;
+        if (state.cash < cost) return showToast('Biaya safari politik butuh Rp 100 jt.');
+        if (!spendTime(1)) return;
+        state.cash -= cost;
+        const pObj = PROVINCES.find(p => p.code === provCode) || PROVINCES[13];
+        const d = state.provMap[pObj.code];
+        const myId = state.party.id;
+        const gain = rand(4, 8) + (state.traitId === 'Supel' ? 2 : 0);
+        d.shares[myId] = +(Number(d.shares[myId] || 3) + gain).toFixed(1);
+        let topId = d.topId, topPct = d.topPct;
+        Object.keys(d.shares).forEach(k => {
+          if (d.shares[k] > topPct) { topPct = d.shares[k]; topId = k; }
+        });
+        const flipped = topId === myId && d.topId !== myId;
+        d.topId = topId;
+        d.topPct = topPct;
+        adjustStat('populer', 3);
+        state.network += 2;
+        if (flipped) {
+          addLog(`SAFARI BERHASIL! ${state.party.name} kini menguasai ${pObj.name} (${topPct}%) dan mengubah warna peta!`, 'good');
+          sfx.good();
+          showToast(`${pObj.name} kini warna ${state.party.id}!`);
+        } else {
+          addLog(`Safari politik di ${pObj.name}: dukungan ${myId} naik +${gain}% (total ${d.shares[myId]}%).`, 'good');
+          sfx.click();
+          showToast(`Dukungan ${myId} di ${pObj.name} +${gain}%.`);
+        }
+        render();
+        saveGame();
+      }
+
+      function addConflictRival(reason, nameOpt, partyIdOpt) {
+        state.rivals = state.rivals || [];
+        const g = Math.random() < 0.65 ? 'L' : 'P';
+        const nm = nameOpt || `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+        if (state.rivals.some(r => r.name === nm)) return;
+        const pid = partyIdOpt || pick(PARTIES.filter(p => !state.party || p.id !== state.party.id)).id;
+        state.rivals.unshift({ name: nm, partyId: pid, rel: rand(10, 30), role: reason });
+        if (state.rivals.length > 6) state.rivals.pop();
+        addLog(`Muncul rival baru: ${nm} (${pid}) — ${reason}.`, 'bad');
       }
 
       function getPartyById(id) {
@@ -1781,6 +1937,7 @@
         } else {
           sfx.bad();
           addLog(`Kalah dalam pemilihan Ketua Umum di Munas ${state.party.name}.`, 'bad');
+          addConflictRival('Pesaing Munas', null, state.party.id);
           openModal('Belum Terpilih', `Dukungan suara DPD/DPC di Munas belum cukup (peluang ~${chance}%). Perkuat jaringan dan coba lagi tahun depan.`, [{ label: 'Tutup' }]);
         }
       }
@@ -1915,7 +2072,7 @@
             opts: [
               { label: 'Tawarkan reformasi distribusi berbasis data', sub: '+Peluang debat (Cerdas), +Integritas', bonus: 6 + Math.round(state.stats.cerdas * 0.08), iD: 2, pD: 3 },
               { label: 'Pidato emosional & janji subsidi penuh', sub: '+Peluang debat (Karisma), +Populer', bonus: 5 + Math.round(state.stats.karisma * 0.08), iD: -1, pD: 5 },
-              { label: 'Serang rekam jejak lawan politik', sub: 'Berisiko: bisa untung besar atau berbalik arah', bonus: rand(-4, 12), iD: -2, pD: 2 }
+              { label: 'Serang rekam jejak lawan politik', sub: 'Berisiko: bisa untung besar, namun memicu rival baru', bonus: rand(-4, 12), iD: -2, pD: 2, triggerRival: true }
             ]
           },
           {
@@ -1937,6 +2094,7 @@
             onClick: () => {
               adjustStat('integritas', o.iD);
               adjustStat('populer', o.pD);
+              if (o.triggerRival) addConflictRival(`Konflik debat ${off.title}`);
               resolveElection(off, cost, boost + o.bonus, intDelta, kpkDelta);
             }
           }))
@@ -1996,7 +2154,12 @@
 
         const roll = rand(1, 100);
         if (roll <= chance) winOffice(off, `peluang ${chance}%`);
-        else loseOffice(off, `Suara belum cukup (peluang sekitar ${chance}%).`);
+        else if (['bupati', 'gubernur'].includes(off.id) && roll <= chance + 12) {
+          addConflictRival(`Lawan sengketa ${off.title}`);
+          loseOfficeWithMK(off, `Suara kamu kalah tipis dalam pemilihan ${off.title} (selisih < 5%).`, 48, cost);
+        } else {
+          loseOffice(off, `Suara belum cukup (peluang sekitar ${chance}%).`);
+        }
       }
 
       function resolveRunoff(off, rivalName, rivalPartyId, finalChance) {
@@ -2005,7 +2168,8 @@
         if (rand(1, 100) <= ch && pct >= 50) {
           winOffice(off, `MENANG PUTARAN KEDUA (${pct}% vs ${100 - pct}% melawan ${rivalName})!`);
         } else {
-          loseOffice(off, `Kalah tipis di putaran kedua melawan ${rivalName} (${rivalPartyId}) dengan perolehan ${Math.min(49, pct)}% suara.`);
+          addConflictRival(`Lawan putaran kedua Pilpres`, rivalName, rivalPartyId);
+          loseOfficeWithMK(off, `Kalah tipis di putaran kedua melawan ${rivalName} (${rivalPartyId}) dengan perolehan ${Math.min(49, pct)}% suara.`, Math.min(49, pct), cost);
         }
       }
 
@@ -2042,6 +2206,122 @@
         openModal('Belum Berhasil', `${detailText} Bangun popularitas, koalisi, dan jaringan untuk pemilu berikutnya!`, [{ label: 'Evaluasi & lanjut' }]);
       }
 
+      function loseOfficeWithMK(off, detailText, pct) {
+        adjustStat('bahagia', -8);
+        addLog(`Kalah tipis di ${off.title} (${state.year}). ${detailText}`, 'bad');
+        sfx.bad();
+        openModal(
+          'Sengketa Pemilu ke MK?',
+          `${detailText} Kamu berhak mengajukan <strong>gugatan hasil pemilu ke Mahkamah Konstitusi (MK)</strong>:`,
+          [
+            {
+              label: 'Ajukan Gugatan ke MK (Rp 1,5 M)',
+              sub: 'Bukti & integritas menentukan hasil putusan hakim konstitusi',
+              disabled: state.cash < 1500000000,
+              onClick: () => {
+                state.cash -= 1500000000;
+                const mkChance = clamp(24 + state.stats.integritas * 0.28 + state.stats.cerdas * 0.2 - state.kpkRisk * 0.5, 10, 72);
+                if (rand(1, 100) <= mkChance) {
+                  winOffice(off, 'MENANG SENGKETA DI MK — Pemungutan suara ulang / penetapan ulang!');
+                } else {
+                  addLog(`Gugatan sengketa ${off.title} ditolak oleh MK.`, 'bad');
+                  openModal('Putusan MK: Ditolak', 'Majelis hakim MK menolak gugatan karena bukti dianggap belum cukup mengubah perolehan suara akhir.', [{ label: 'Terima putusan' }]);
+                }
+              }
+            },
+            {
+              label: 'Terima Hasil dengan Lapang Dada',
+              sub: '+Integritas & +Populer (citra negarawan)',
+              onClick: () => { adjustStat('integritas', 5); adjustStat('populer', 3); addLog(`Menerima hasil ${off.title} dengan legawa (+Integritas).`, 'good'); }
+            }
+          ]
+        );
+      }
+
+      function openBillModal() {
+        if (!state.office || !isExecOffice(state.office)) return;
+        const coalPct = getDprCoalitionPct();
+        openModal(
+          'Usulkan RUU / Kebijakan ke DPR',
+          `Kekuatan koalisimu di DPR saat ini: <strong>${coalPct}%</strong> (${coalPct >= 50 ? 'Mayoritas kuat' : 'Minoritas — butuh lobi fraksi'}). Pilih rancangan aturan untuk diajukan:`,
+          [
+            ...BILLS.map(b => {
+              const cabBill = state.office.id === 'presiden' ? getCabinetStats().billBonus : 0;
+              const est = clamp(coalPct + Math.round(state.stats.karisma * 0.15 + state.network * 0.18) + cabBill - b.diff, 15, 95);
+              return {
+                label: b.title,
+                sub: `${b.desc} · Est. disetujui DPR ${est}%`,
+                onClick: () => voteBillInDpr(b, est)
+              };
+            }),
+            { label: 'Batal' }
+          ]
+        );
+      }
+
+      function voteBillInDpr(bill, chance) {
+        if (!spendTime(1)) return;
+        const passed = rand(1, 100) <= chance;
+        state.enactedLaws = state.enactedLaws || [];
+        if (passed) {
+          applyBillEffects(bill, `DISAHKAN DPR (peluang ${chance}%)`);
+        } else {
+          addConflictRival(`Menolak ${bill.title}`);
+          sfx.bad();
+          openModal(
+            'RUU Ditolak / Deadlock di DPR',
+            `Mayoritas fraksi di DPR menolak <strong>${bill.title}</strong>. Apa langkahmu selanjutnya?`,
+            [
+              {
+                label: 'Revisi & Lobi Fraksi Oposisi (Rp 2 M)',
+                sub: 'Buka ruang kompromi agar disahkan dengan peluang tinggi',
+                disabled: state.cash < 2000000000,
+                onClick: () => {
+                  state.cash -= 2000000000;
+                  if (rand(1, 100) <= clamp(chance + 25, 40, 92)) applyBillEffects(bill, 'DISAHKAN DPR setelah kompromi');
+                  else { addLog(`${bill.title} gagal disahkan meski sudah dilobi.`, 'bad'); showToast('RUU tetap kandas di DPR.'); }
+                }
+              },
+              {
+                label: 'Terbitkan Perpu (Darurat)',
+                sub: 'Aturan langsung berlaku, namun berisiko digugat ke MK & -Kepuasan -5',
+                onClick: () => {
+                  state.office.approval = clamp(state.office.approval - 5);
+                  const mkFail = rand(1, 100) <= 35;
+                  if (mkFail) {
+                    addLog(`Perpu ${bill.title} dibatalkan oleh Mahkamah Konstitusi (MK)!`, 'bad');
+                    openModal('Perpu Dibatalkan MK', 'MK menilai tidak ada kegentingan memaksa sehingga Perpu dibatalkan.', [{ label: 'Tutup' }]);
+                  } else {
+                    applyBillEffects(bill, 'Berlaku melalui PERPU Presiden');
+                  }
+                }
+              },
+              { label: 'Tarik Kembali Usulan', sub: 'Hindari konflik politik lebih lanjut' }
+            ]
+          );
+        }
+      }
+
+      function applyBillEffects(bill, statusTxt) {
+        const o = state.office;
+        if (o) {
+          o.approval = clamp(o.approval + bill.app);
+          if (o.budget > 0) o.budget = Math.max(0, o.budget + bill.budgetDelta);
+        }
+        adjustStat('integritas', bill.integ);
+        adjustStat('populer', bill.pop);
+        state.kpkRisk = clamp(state.kpkRisk + bill.kpk);
+        state.enactedLaws.unshift({ year: state.year, title: bill.title, status: statusTxt });
+        if (state.hotIssue && state.hotIssue.matchBill && state.hotIssue.matchBill.includes(bill.id)) {
+          if (o) o.approval = clamp(o.approval + 6);
+          adjustStat('populer', 4);
+          addLog(`Bonus Isu Panas "${state.hotIssue.label}"! Elektabilitas melonjak ganda.`, 'good');
+        }
+        addLog(`${bill.title} — ${statusTxt}!`, 'good');
+        sfx.good();
+        openModal('Aturan Berlaku!', `<strong>${bill.title}</strong> (${statusTxt}). Kepuasan publik dan dinamika anggaran langsung diperbarui.`, [{ label: 'Lanjutkan' }]);
+      }
+
       function govAction(type) {
         if (!state.office) return;
         if (!spendTime(1)) return;
@@ -2061,8 +2341,9 @@
           o.approval = clamp(o.approval + rand(3, 8));
           adjustStat('populer', 4);
           adjustStat('integritas', 3);
+          addConflictRival('Konflik Hak Angket');
           addLog(`Menggulirkan hak angket & pengawasan terhadap eksekutif.`, 'good');
-          sfx.good(); showToast('Pengawasan legislatif menguat (+Populer).');
+          sfx.good(); showToast('Pengawasan legislatif menguat (+Populer, muncul rival baru).');
         } else if (type === 'lobi_leg') {
           state.network += 5;
           adjustStat('karisma', 2);
@@ -2111,6 +2392,12 @@
           o.approval = clamp(o.approval - 4);
           addLog(`Mengambil uang haram dari ${isLegOffice(o) ? 'uang ketok palu' : 'mark-up proyek'} (${fmtRp(take)}). Risiko KPK melonjak!`, 'bad');
           sfx.bad(); showToast(`+${fmtRp(take)}, namun KPK mulai mengawasi!`);
+        }
+        if (state.hotIssue && state.hotIssue.matchGov && state.hotIssue.matchGov.includes(type)) {
+          o.approval = clamp(o.approval + 6);
+          adjustStat('populer', 4);
+          addLog(`Tepat sasaran dengan Isu Panas "${state.hotIssue.label}"! Bonus kepuasan & elektabilitas ganda.`, 'good');
+          showToast(`Bonus Isu Panas: ${state.hotIssue.label}!`);
         }
         render();
         saveGame();
@@ -2300,9 +2587,18 @@
           }
         }
 
-        // Business yields & KPK risk
+        // Rotate Hot Issue & Economic Cycle annually
+        state.hotIssue = pick(HOT_ISSUES);
+        state.econCycle = pick(ECON_CYCLES);
+        if (state.office && state.office.id === 'presiden') {
+          const cs = getCabinetStats();
+          if (cs.kpkAnnual > 0) state.kpkRisk = clamp(state.kpkRisk + cs.kpkAnnual);
+        }
+
+        // Business yields & KPK risk (affected by economic cycle)
+        const econMult = state.econCycle ? state.econCycle.mult : 1.0;
         state.businesses.forEach(b => {
-          const swing = 0.75 + Math.random() * 0.5 + (state.traitId === 'Cerdik' ? 0.08 : 0);
+          const swing = (0.75 + Math.random() * 0.5 + (state.traitId === 'Cerdik' ? 0.08 : 0)) * econMult;
           const profit = Math.round(b.cost * b.yieldRate * swing);
           income += profit;
           if (state.office && b.kpkRisk) {
@@ -2388,6 +2684,102 @@
               { label: 'Istirahat & cek dokter (-Rp 4 jt)', sub: '+Sehat', disabled: state.cash < 4000000, onClick: () => { state.cash -= 4000000; adjustStat('sehat', 8); } },
               { label: 'Paksakan tetap jalan', sub: '-Sehat, +Bahagia tipis', onClick: () => { adjustStat('sehat', -5); adjustStat('bahagia', -2); } }
             ]
+          },
+          {
+            title: 'Inflasi Harga Pangan',
+            body: 'Harga beras dan bahan pokok melonjak tajam di pasar tradisional.',
+            choices: [
+              { label: 'Buka operasi pasar murah (-Rp 15 jt)', sub: '+Populer, +Integritas', disabled: state.cash < 15000000, onClick: () => { state.cash -= 15000000; adjustStat('populer', 7); adjustStat('integritas', 3); addLog('Menggelar pasar murah di tengah inflasi pangan.', 'good'); } },
+              { label: 'Kritik keras kebijakan pemerintah', sub: '+Populer, memicu rival politik', onClick: () => { adjustStat('populer', 5); addConflictRival('Tersinggung kritik inflasi'); } }
+            ]
+          },
+          {
+            title: 'Demo Mahasiswa & Buruh',
+            body: 'Ribuan massa turun ke jalan menuntut keadilan upah dan transparansi.',
+            choices: [
+              { label: 'Temui langsung & berdialog', sub: '+Populer, +Integritas, +Karisma', onClick: () => { adjustStat('populer', 6); adjustStat('integritas', 4); adjustStat('karisma', 2); addLog('Berdialog tenang dengan massa aksi.', 'good'); } },
+              { label: 'Tutup akses & abaikan', sub: '-Populer, -Bahagia', onClick: () => { adjustStat('populer', -6); adjustStat('bahagia', -4); addConflictRival('Aktivis penentang kebijakan'); } }
+            ]
+          },
+          {
+            title: 'Bencana Banjir Bandang',
+            body: 'Hujan ekstrem merendam ratusan rumah di beberapa kecamatan.',
+            choices: [
+              { label: 'Turun langsung & kirim bantuan (-Rp 20 jt)', sub: '+Populer besar, +Integritas', disabled: state.cash < 20000000, onClick: () => { state.cash -= 20000000; adjustStat('populer', 9); adjustStat('integritas', 5); addLog('Menyalurkan bantuan banjir bandang.', 'good'); } },
+              { label: 'Beri pernyataan duka cita', sub: '+Populer tipis', onClick: () => { adjustStat('populer', 1); } }
+            ]
+          },
+          {
+            title: 'Skandal Media Sosial',
+            body: 'Potongan video lama milikmu dipelintir akun anonim hingga viral.',
+            choices: [
+              { label: 'Klarifikasi cepat & transparan', sub: '+Integritas, redam kerusakan', onClick: () => { adjustStat('integritas', 4); adjustStat('populer', -2); addLog('Berhasil meredam hoaks medsos dengan klarifikasi.', 'good'); } },
+              { label: 'Balas dengan emosi', sub: '-Populer, muncul rival baru', onClick: () => { adjustStat('populer', -7); addConflictRival('Penyebar isu medsos'); } }
+            ]
+          },
+          {
+            title: 'Tawaran Suap Pengusaha',
+            body: 'Seorang pengusaha menawarkan "uang terima kasih" sebesar Rp 300 jt untuk memuluskan izin.',
+            choices: [
+              { label: 'Tolak tegas & laporkan', sub: '+Integritas tinggi, muncul rival pengusaha', onClick: () => { adjustStat('integritas', 8); state.kpkRisk = Math.max(0, state.kpkRisk - 6); addConflictRival('Pengusaha sakit hati'); addLog('Menolak tawaran suap pengusaha!', 'good'); } },
+              { label: 'Terima diam-diam (+Rp 300 jt)', sub: 'Integritas -12, Risiko KPK +18', onClick: () => { state.cash += 300000000; adjustStat('integritas', -12); state.kpkRisk = clamp(state.kpkRisk + 18); addLog('Menerima uang terima kasih dari pengusaha.', 'bad'); } }
+            ]
+          },
+          {
+            title: 'Tawaran Jadi Komisaris',
+            body: 'Sebuah perusahaan menawarimu kursi komisaris dengan honor besar.',
+            choices: [
+              { label: 'Terima (+Rp 250 jt)', sub: '+Uang tunai, +Jaringan, -Integritas tipis', onClick: () => { state.cash += 250000000; state.network += 3; adjustStat('integritas', -2); addLog('Menjabat komisaris dan menambah relasi bisnis.', 'good'); } },
+              { label: 'Tolak demi fokus reputasi', sub: '+Integritas', onClick: () => { adjustStat('integritas', 4); } }
+            ]
+          },
+          {
+            title: 'Konflik Internal Partai',
+            body: 'Salah satu faksi senior menudingmu terlalu ambisius dan jarang berkoordinasi.',
+            choices: [
+              { label: 'Ajak kompromi di meja makan', sub: '+Jaringan, redam konflik', onClick: () => { state.network += 4; adjustStat('karisma', 2); } },
+              { label: 'Lawan terbuka di forum rapat', sub: '+Karisma, memicu rival internal', onClick: () => { adjustStat('karisma', 4); addConflictRival('Faksi lawan internal', null, state.party ? state.party.id : null); } }
+            ]
+          },
+          {
+            title: 'Peluang Beasiswa / Kursus Kepemimpinan',
+            body: 'Ada program pelatihan singkat kebijakan publik di ibu kota.',
+            choices: [
+              { label: 'Ikuti kursus (-Rp 10 jt)', sub: '+Cerdas, +Jaringan', disabled: state.cash < 10000000, onClick: () => { state.cash -= 10000000; adjustStat('cerdas', 6); state.network += 4; } },
+              { label: 'Lewati dulu', sub: 'Hemat biaya', onClick: () => {} }
+            ]
+          },
+          {
+            title: 'Kampanye Hijau & Tanam Pohon',
+            body: 'Komunitas lingkungan mengajakmu memimpin aksi penghijauan kota.',
+            choices: [
+              { label: 'Ikut menanam 1.000 pohon', sub: '+Populer, +Bahagia, +Integritas', onClick: () => { adjustStat('populer', 5); adjustStat('bahagia', 4); adjustStat('integritas', 3); } },
+              { label: 'Kirim perwakilan saja', sub: '+Populer tipis', onClick: () => { adjustStat('populer', 1); } }
+            ]
+          },
+          {
+            title: 'Berita Hoaks Tentang Keluarga',
+            body: 'Rumor miring menyerang keluargamu di grup pesan lokal.',
+            choices: [
+              { label: 'Tempuh jalur klarifikasi hukum', sub: '+Integritas, -Rp 8 jt', disabled: state.cash < 8000000, onClick: () => { state.cash -= 8000000; adjustStat('integritas', 4); adjustStat('bahagia', 2); } },
+              { label: 'Abaikan & fokus kerja', sub: '-Bahagia tipis', onClick: () => { adjustStat('bahagia', -3); } }
+            ]
+          },
+          {
+            title: 'Bonus Tak Terduga',
+            body: 'Investasi lama atau proyek sampinganmu memberikan keuntungan ekstra.',
+            choices: [
+              { label: 'Simpan ke kas pribadi (+Rp 45 jt)', sub: '+Uang tunai', onClick: () => { state.cash += 45000000; adjustStat('bahagia', 5); } },
+              { label: 'Bagi untuk kegiatan warga', sub: '+Populer, +Integritas', onClick: () => { adjustStat('populer', 6); adjustStat('integritas', 5); } }
+            ]
+          },
+          {
+            title: 'Undangan Dialog TV Nasional',
+            body: 'Stasiun TV mengundangmu beradu gagasan dengan tokoh populer.',
+            choices: [
+              { label: 'Datang & adu argumen', sub: '+Populer tinggi, berpotensi muncul rival', onClick: () => { adjustStat('populer', 8); adjustStat('karisma', 3); if (rand(1, 100) <= 55) addConflictRival('Lawan debat TV Nasional'); } },
+              { label: 'Tolak undangan', sub: 'Aman tanpa konflik', onClick: () => {} }
+            ]
           }
         ];
         const ev = pick(events);
@@ -2418,8 +2810,13 @@
               next.cash = inheritCash;
               next.year = state.year;
               next.nextElectionYear = state.nextElectionYear;
+              next.stats.populer = clamp(Math.round(state.stats.populer * 0.35) + 8);
+              next.network = Math.round(state.network * 0.45) + 5;
+              if (ch.track === 'kuliah') { next.stats.cerdas = clamp(next.stats.cerdas + 12); next.edu.completed = 'S1'; next.edu.current = 'S1 Ilmu Politik (Lulus)'; }
+              else if (ch.track === 'org') { next.stats.karisma = clamp(next.stats.karisma + 10); next.network += 10; }
+              else if (ch.track === 'bisnis') { next.cash += 100000000; next.stats.cerdas = clamp(next.stats.cerdas + 5); }
               state = next;
-              addLog(`Melanjutkan dinasti ${state.dynastyName} generasi ke-${state.generation} dengan warisan ${fmtRp(inheritCash)}.`, 'good');
+              addLog(`Melanjutkan dinasti ${state.dynastyName} generasi ke-${state.generation}: warisan ${fmtRp(inheritCash)}, nama besar (Populer ${next.stats.populer}), jaringan ${next.network}${ch.track ? `, jalur ${ch.track}` : ''}.`, 'good');
             }
           }));
           choices.push({
@@ -2537,7 +2934,7 @@
               </div>
             </div>
             <div class="item-list">
-              ${state.rivals.map((r, i) => `
+              ${state.rivals.length ? state.rivals.map((r, i) => `
                 <div class="action-row">
                   <div class="action-row-main">
                     <div class="action-row-title">${r.name} <span class="tag">${getPartyById(r.partyId).id}</span></div>
@@ -2545,7 +2942,7 @@
                   </div>
                   <button type="button" class="btn-sm btn-outline" data-rival="${i}" ${state.age < 17 ? 'disabled' : ''}>Rangkul</button>
                 </div>
-              `).join('')}
+              `).join('') : `<p class="section-note">Belum ada rival. Rival muncul secara dinamis ketika terjadi konflik politik, debat, Munas, hak angket, atau penolakan suap.</p>`}
             </div>
           </div>
 
@@ -2786,6 +3183,10 @@
                 </div>
               </div>
               <div class="party-breakdown">${breakdownHtml}</div>
+              <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <span class="section-note">Safari politik mengubah warna peta jadi partaimu (Rp 100 jt).</span>
+                <button type="button" class="btn-sm btn-primary" id="btn-safari-prov" ${!state.party || state.timeLeft <= 0 ? 'disabled' : ''}>Safari ke ${selProv.code}</button>
+              </div>
             </div>
 
             <div class="card">
@@ -2848,6 +3249,8 @@
             const exec = isExecOffice(o);
             const dotsHtml = Array.from({ length: 5 }, (_, i) => `<span class="time-dot ${i < state.timeLeft ? 'filled' : ''}"></span>`).join('');
             const actionsMarkup = exec ? `
+              ${o.id === 'presiden' ? `<div class="action-row" style="border-color:var(--nav-bg);background:var(--bg-subtle)"><div class="action-row-main"><div class="action-row-title">Formatur Kabinet (Koalisi vs Teknokrat)</div><div class="action-row-desc">${getCabinetStats().tek} Teknokrat · ${getCabinetStats().koal} Koalisi · RUU +${getCabinetStats().billBonus}%</div></div><button type="button" class="btn-sm btn-dark" id="btn-open-cabinet">Atur</button></div>` : ''}
+              <div class="action-row" style="border-color:var(--gold);background:var(--gold-soft)"><div class="action-row-main"><div class="action-row-title">Usulkan RUU / Kebijakan ke DPR</div><div class="action-row-desc">Butuh persetujuan legislatif (bisa kompromi atau terbitkan Perpu)</div></div><button type="button" class="btn-sm btn-dark" id="btn-propose-bill" ${state.timeLeft <= 0 ? 'disabled' : ''}>Usulkan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Proyek Infrastruktur</div><div class="action-row-desc">Kelola APBD/APBN · +Kepuasan & +Populer</div></div><button type="button" class="btn-sm btn-primary" data-gov="infra" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">Bansos & Kesehatan Rakyat</div><div class="action-row-desc">Lonjakan kepuasan & elektabilitas</div></div><button type="button" class="btn-sm btn-primary" data-gov="bansos" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
               <div class="action-row"><div class="action-row-main"><div class="action-row-title">${o.id === 'presiden' ? 'Evaluasi & Reshuffle Kabinet' : 'Evaluasi Kepala Dinas'}</div><div class="action-row-desc">Perkuat kinerja tim eksekutif</div></div><button type="button" class="btn-sm btn-primary" data-gov="kabinet" ${state.timeLeft <= 0 ? 'disabled' : ''}>Jalankan</button></div>
@@ -2884,13 +3287,26 @@
                   <div class="stat-label-row" style="font-size:0.78rem"><span>Risiko OTT KPK</span><span>${state.kpkRisk}%</span></div>
                   <div class="progress-bar-lg"><div style="width:${state.kpkRisk}%;background:${state.kpkRisk >= 35 ? 'var(--bad)' : 'var(--good)'}"></div></div>
                 </div>
+                <div style="margin-bottom:12px">
+                  <div class="stat-label-row" style="font-size:0.78rem"><span>Komposisi Kursi DPR/DPRD</span><span>${getDprCoalitionPct() >= 50 ? 'Koalisi Kuat' : 'Koalisi Rapuh'}</span></div>
+                  <div class="dpr-bar">
+                    <div class="dpr-seg-coal" style="width:${getDprCoalitionPct()}%"></div>
+                    <div class="dpr-seg-opp" style="width:${100 - getDprCoalitionPct()}%"></div>
+                  </div>
+                  <div class="dpr-legend"><span style="color:var(--good)">Koalisi ${getDprCoalitionPct()}%</span><span style="color:var(--bad)">Oposisi ${100 - getDprCoalitionPct()}%</span></div>
+                </div>
                 ${o.budget > 0 ? `<p class="section-note" style="margin-bottom:10px"><strong>Anggaran APBD/APBN:</strong> ${fmtRp(o.budget)}</p>` : ''}
                 <div class="item-list">${actionsMarkup}</div>
+                ${(state.enactedLaws || []).length ? `<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)"><p class="section-note"><strong>Aturan Terbaru:</strong> ${state.enactedLaws[0].title} (${state.enactedLaws[0].year})</p></div>` : ''}
               </div>
             `;
           }
         }
-        return banner + subBar + body;
+        const issueBar = `<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div style="font-size:0.78rem"><strong>Isu Panas:</strong> ${(state.hotIssue || HOT_ISSUES[0]).label} <span style="color:var(--text-muted)">(${(state.hotIssue || HOT_ISSUES[0]).hint})</span></div>
+          <span class="tag tag-gold">Ekonomi: ${(state.econCycle || ECON_CYCLES[2]).label}</span>
+        </div>`;
+        return banner + issueBar + subBar + body;
       }
 
       function renderHarta() {
@@ -2946,7 +3362,7 @@
                 <div class="action-row"><div class="action-row-main"><div class="action-row-title">Ayah: ${state.family.father.name}</div><div class="action-row-desc">${state.family.father.alive ? `${state.family.father.age} tahun` : 'Almarhum'}</div></div></div>
                 <div class="action-row"><div class="action-row-main"><div class="action-row-title">Ibu: ${state.family.mother.name}</div><div class="action-row-desc">${state.family.mother.alive ? `${state.family.mother.age} tahun` : 'Almarhumah'}</div></div></div>
                 ${state.family.spouse ? `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Pasangan: ${state.family.spouse.name}</div><div class="action-row-desc">${state.family.spouse.age} th · Hubungan ${state.family.spouse.rel}/100</div></div></div>` : ''}
-                ${state.family.children.map(c => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Anak: ${c.name}</div><div class="action-row-desc">${c.age} th (${c.gender === 'L' ? 'Laki-laki' : 'Perempuan'})</div></div></div>`).join('')}
+                ${state.family.children.map((c, idx) => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Anak: ${c.name} ${c.track ? `<span class="tag tag-good">${c.track}</span>` : ''}</div><div class="action-row-desc">${c.age} th (${c.gender === 'L' ? 'Laki-laki' : 'Perempuan'})</div></div><button type="button" class="btn-sm btn-outline" data-guide-child="${idx}" ${c.age < 12 ? 'disabled' : ''}>Arahkan</button></div>`).join('')}
               </div>
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
                 <button type="button" class="btn-sm btn-primary" id="btn-find-partner" ${state.age < 18 || state.family.spouse ? 'disabled' : ''}>Cari pasangan</button>
@@ -3010,12 +3426,20 @@
         mc.querySelectorAll('[data-buy-asset]').forEach(b => b.addEventListener('click', () => buyAsset(b.dataset.buyAsset)));
         mc.querySelectorAll('[data-sell-asset]').forEach(b => b.addEventListener('click', () => sellAsset(Number(b.dataset.sellAsset))));
         mc.querySelectorAll('[data-rival]').forEach(b => b.addEventListener('click', () => {
-          const r = state.rivals[Number(b.dataset.rival)];
+          const idx = Number(b.dataset.rival);
+          const r = state.rivals[idx];
           if (!r || !spendTime(1)) return;
-          const bonus = state.traitId === 'Supel' ? 12 : 8;
+          const bonus = state.traitId === 'Supel' ? 20 : 14;
           r.rel = clamp(r.rel + bonus);
-          state.network += 2;
-          showToast(`Merangkul ${r.name} (+${bonus} hubungan).`);
+          state.network += 3;
+          if (r.rel >= 75) {
+            state.rivals.splice(idx, 1);
+            addLog(`Berhasil berdamai dengan ${r.name}! Ia kini bukan lagi rivalmu.`, 'good');
+            sfx.good();
+            showToast(`${r.name} kini menjadi sekutu!`);
+          } else {
+            showToast(`Merangkul ${r.name} (+${bonus} hubungan).`);
+          }
           render(); saveGame();
         }));
 
@@ -3030,6 +3454,26 @@
         if (resignJob) resignJob.addEventListener('click', () => { state.job = null; showToast('Resign dari pekerjaan.'); render(); saveGame(); });
         const resignUni = document.getElementById('btn-resign-uniform');
         if (resignUni) resignUni.addEventListener('click', () => { state.uniform = null; showToast('Pensiun dini dari kedinasan.'); render(); saveGame(); });
+        const proposeBillBtn = document.getElementById('btn-propose-bill');
+        if (proposeBillBtn) proposeBillBtn.addEventListener('click', openBillModal);
+        const cabBtn = document.getElementById('btn-open-cabinet');
+        if (cabBtn) cabBtn.addEventListener('click', openCabinetModal);
+        const safariBtn = document.getElementById('btn-safari-prov');
+        if (safariBtn) safariBtn.addEventListener('click', () => safariProvince(state.selectedProv));
+        mc.querySelectorAll('[data-guide-child]').forEach(b => b.addEventListener('click', () => {
+          const ch = state.family.children[Number(b.dataset.guideChild)];
+          if (!ch) return;
+          openModal(
+            `Arahkan Pendidikan & Karier ${ch.name}`,
+            `Pilih bekal warisan untuk <strong>${ch.name}</strong> agar siap meneruskan dinasti ${state.dynastyName}:`,
+            [
+              { label: 'Kuliah Hukum & Ilmu Politik', sub: 'Saat suksesi: langsung lulus S1 & Cerdas +12', onClick: () => { ch.track = 'kuliah'; showToast(`${ch.name} diarahkan ke jalur akademik.`); } },
+              { label: 'Organisasi & Aktivis Muda', sub: 'Saat suksesi: Karisma +10 & Jaringan +10', onClick: () => { ch.track = 'org'; showToast(`${ch.name} diarahkan ke organisasi.`); } },
+              { label: 'Bisnis & Usaha Keluarga', sub: 'Saat suksesi: modal ekstra +Rp 100 jt & Cerdas +5', onClick: () => { ch.track = 'bisnis'; showToast(`${ch.name} diarahkan ke bisnis keluarga.`); } },
+              { label: 'Batal' }
+            ]
+          );
+        }));
         const applyJaksa = document.getElementById('btn-apply-jaksa');
         if (applyJaksa) applyJaksa.addEventListener('click', applyProsecutor);
         const partyUp = document.getElementById('btn-party-up');
