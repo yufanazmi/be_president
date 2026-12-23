@@ -925,6 +925,66 @@
       accent-color: var(--gold);
       cursor: pointer;
     }
+    .party-hero-card {
+      background: linear-gradient(135deg, #5C1925 0%, #2D1E18 100%);
+      color: #FFF7EB;
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      box-shadow: var(--shadow-md);
+    }
+    .party-logo-lg {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      color: #FFF;
+      font-weight: 800;
+      flex-shrink: 0;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+    }
+    .party-logo-sm {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      color: #FFF;
+      flex-shrink: 0;
+    }
+    .party-dual-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .legend-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      margin-top: 8px;
+      font-size: 0.66rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .legend-item { display: inline-flex; align-items: center; gap: 4px; }
+    .legend-box { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .prov-tile.hometown { border: 2px solid #F2B705 !important; }
+    .prov-tile.office-here::after {
+      content: '';
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: #1A120E;
+      position: absolute;
+      top: 2px; right: 2px;
+    }
+    .prov-tile { position: relative; }
     .fac-group-title {
       font-size: 0.74rem;
       font-weight: 700;
@@ -2205,6 +2265,53 @@
         render(); saveGame();
       }
 
+      const PARTY_ICONS = {
+        PGR: '🦅', PWC: '🐂', PKR: '🌳', PSN: '☀️', PUM: '🌙', PTN: '🌾', PMD: '🕊️', PSM: '🪷'
+      };
+
+      function getPartyTierColor(val, avg) {
+        const diff = val - avg;
+        if (diff >= 3.5) return { bg: '#1B6E3A', label: 'Basis kuat' };
+        if (diff >= 1.0) return { bg: '#57A773', label: 'Di atas rata-rata' };
+        if (diff >= -1.5) return { bg: '#BFA98E', label: 'Rata-rata' };
+        if (diff >= -3.5) return { bg: '#E07A6B', label: 'Di bawah rata-rata' };
+        return { bg: '#9B2226', label: 'Lemah' };
+      }
+
+      function actInParty() {
+        if (!state.party || !spendTime(1)) return;
+        state.party.loyalty = clamp((state.party.loyalty || 50) + rand(6, 11));
+        state.network += 3;
+        adjustStat('karisma', 1);
+        addLog(`Aktif mengurus kegiatan ${state.party.name}. Loyalitas ${state.party.loyalty}/100.`, 'good');
+        sfx.good(); showToast(`Aktif di partai! Loyalitas ${state.party.loyalty}/100.`);
+        render(); saveGame();
+      }
+
+      function donatePartyCash() {
+        if (!state.party) return;
+        const cost = 200000000;
+        if (state.cash < cost) return showToast('Butuh Rp 200 jt untuk menyumbang kas partai.');
+        state.cash -= cost;
+        state.party.loyalty = clamp((state.party.loyalty || 50) + 12);
+        state.party.faction = clamp((state.party.faction || 0) + 10);
+        addLog(`Menyumbang kas ${state.party.name} sebesar Rp 200 jt (+Loyalitas & Faksi).`, 'good');
+        sfx.good(); showToast('Sumbangan diterima (+Loyalitas & Pengaruh faksi).');
+        render(); saveGame();
+      }
+
+      function boostPartyFaction() {
+        if (!state.party) return;
+        const cost = 100000000;
+        if (state.cash < cost) return showToast('Butuh Rp 100 jt untuk menggalang faksi.');
+        if (!spendTime(1)) return;
+        state.cash -= cost;
+        state.party.faction = clamp((state.party.faction || 0) + rand(12, 18));
+        addLog(`Menggalang dukungan faksi di ${state.party.name} (${state.party.faction}/100).`, 'good');
+        sfx.good(); showToast(`Pengaruh faksi ${state.party.faction}/100!`);
+        render(); saveGame();
+      }
+
       function addConflictRival(reason, nameOpt, partyIdOpt) {
         state.rivals = state.rivals || [];
         const g = Math.random() < 0.65 ? 'L' : 'P';
@@ -3238,7 +3345,12 @@
             if (state.prosecutor.years === 10) { state.prosecutor.rank = 'Kejari'; state.prosecutor.salaryMo = 24000000; addLog('Naik pangkat menjadi Kepala Kejaksaan Negeri!', 'good'); }
             if (state.age >= 60) { addLog('Pensiun dari Kejaksaan RI.'); state.prosecutor = null; }
           }
-          if (state.institution) {
+          if (state.party) {
+          state.party.years = (state.party.years || 0) + 1;
+          if (state.party.loyalty == null) state.party.loyalty = 50;
+          if (state.party.faction == null) state.party.faction = 0;
+        }
+        if (state.office) {
             state.institution.years += 1;
             income += state.institution.salaryMo * 12;
           }
@@ -3867,90 +3979,185 @@
         if (sub === 'partai') {
           const selProv = PROVINCES.find(p => p.code === state.selectedProv) || PROVINCES[13];
           const selData = state.provMap[selProv.code];
-          const topParty = getPartyById(selData.topId);
-          const breakdownHtml = PARTIES.slice(0, 6).map(pt =>
-            `<div class="pb-item"><span><span class="party-dot" style="background:${pt.color}"></span> ${pt.id}</span><strong>${selData.shares[pt.id] || 0}%</strong></div>`
-          ).join('');
+          const myP = state.party ? getPartyById(state.party.id) : null;
+          const myShareNat = myP ? Number(myP.share || 10) : 12;
+          const dotsHtml = Array.from({ length: state.timeMax || 5 }, (_, i) => `<span class="time-dot ${i < state.timeLeft ? 'filled' : ''}"></span>`).join('');
           const coalitionList = (state.coalitionIds || []);
           const isKetum = state.party && state.party.rankIdx >= 5;
           const isDPP = state.party && state.party.rankIdx === 4;
+          const loyalty = state.party ? (state.party.loyalty != null ? state.party.loyalty : 50) : 0;
+          const faction = state.party ? (state.party.faction != null ? state.party.faction : 0) : 0;
+          const pYears = state.party ? (state.party.years || 0) : 0;
+
+          // Compute relative strength per province when in a party
+          const provStats = PROVINCES.map(p => {
+            const d = state.provMap[p.code];
+            const val = myP ? Number(d.shares[myP.id] || (myShareNat * 0.85)) : d.topPct;
+            const tier = getPartyTierColor(val, myShareNat);
+            const trend = ((p.code.charCodeAt(0) + p.code.charCodeAt(1) + state.year) % 3 === 0) ? 1 : -1;
+            const seats = Math.max(3, (p.code === 'JB' ? 104 : p.code === 'JT' ? 78 : p.code === 'JI' ? 87 : p.code === 'JK' ? 21 : p.code === 'SS' ? 17 : 8));
+            const estSeats = Math.max(0, Math.round((val / 100) * seats));
+            return { p, val, tier, trend, seats, estSeats, topId: d.topId, topPct: d.topPct };
+          });
+          const selStat = provStats.find(x => x.p.code === selProv.code) || provStats[0];
+          const top3 = [...provStats].sort((a, b) => b.val - a.val).slice(0, 3);
+          const bot3 = [...provStats].sort((a, b) => a.val - b.val).slice(0, 3);
+          const allParties = state.customParty ? [state.customParty, ...PARTIES] : PARTIES;
 
           body = `
+            <div class="card-header" style="padding:2px 4px;margin-bottom:0">
+              <span style="font-size:0.78rem;font-weight:700;color:var(--text-muted)">Waktu politik dan dinas</span>
+              <div class="time-dots">${dotsHtml}</div>
+            </div>
+
             ${state.party ? `
-              <div class="card">
-                <div class="card-header">
-                  <div>
-                    <h3 class="card-title"><span class="party-dot" style="background:${getPartyById(state.party.id).color}"></span> ${state.party.name}</h3>
-                    <p class="card-subtitle">Jabatan: <strong>${PARTY_RANKS[state.party.rankIdx]}</strong>${coalitionList.length ? ` · Koalisi: ${coalitionList.join(', ')}` : ''}</p>
+              <div class="party-hero-card">
+                <div class="party-logo-lg" style="background:${myP.color}">${PARTY_ICONS[myP.id] || '⚑'}</div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:1.08rem;font-weight:800">${myP.name}</div>
+                  <div style="font-size:0.76rem;color:rgba(255,240,220,0.82);margin-top:2px">${PARTY_RANKS[state.party.rankIdx]}, ${pYears} tahun jadi kader</div>
+                  <div style="height:8px;border-radius:999px;background:rgba(255,255,255,0.18);overflow:hidden;margin-top:8px">
+                    <div style="height:100%;width:${loyalty}%;background:var(--gold);border-radius:999px"></div>
                   </div>
-                  <div style="display:flex;gap:6px">
-                    <button type="button" class="btn-sm btn-primary" id="btn-party-up">${isDPP ? 'Maju Munas' : (isKetum ? 'Ketua Umum' : 'Lobi Naik')}</button>
-                    <button type="button" class="btn-sm btn-outline" id="btn-party-leave">Keluar</button>
+                  <div style="font-size:0.7rem;color:rgba(255,240,220,0.78);margin-top:3px">Loyalitas ${loyalty}/100${coalitionList.length ? ` · Koalisi: ${coalitionList.join(', ')}` : ''}</div>
+                </div>
+              </div>
+
+              <div class="party-dual-btns">
+                <button type="button" class="btn-sm btn-primary" id="btn-act-party" style="padding:11px 10px" ${state.timeLeft <= 0 ? 'disabled' : ''}>Aktif di partai</button>
+                <button type="button" class="btn-sm btn-outline" id="btn-donate-party" style="padding:11px 10px">Sumbang kas partai</button>
+              </div>
+
+              <div class="card">
+                <div class="item-list">
+                  <div class="action-row">
+                    <div style="width:36px;height:36px;border-radius:10px;background:#E0F2FE;color:#0369A1;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0">👥</div>
+                    <div class="action-row-main">
+                      <div class="action-row-title">Pengaruh faksi ${faction}/100</div>
+                      <div class="action-row-desc">Faksi kuat menaikkan peluang rekomendasi, konflik internal & Munaslub. Galang: Rp 100 jt, 1 waktu.</div>
+                    </div>
+                    <button type="button" class="btn-sm btn-outline" id="btn-boost-faction" ${state.timeLeft <= 0 ? 'disabled' : ''}>Galang</button>
+                  </div>
+                  <div class="action-row">
+                    <div style="width:36px;height:36px;border-radius:10px;background:var(--gold-soft);color:#92400E;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0">⚑</div>
+                    <div class="action-row-main">
+                      <div class="action-row-title">Dirikan partai sendiri</div>
+                      <div class="action-row-desc">Butuh Rp 10 M · Pilih nama & simbol partai</div>
+                    </div>
+                    <button type="button" class="btn-sm btn-dark" id="btn-found-party">Rp 10 M</button>
+                  </div>
+                  <div class="action-row">
+                    <div class="action-row-main">
+                      <div class="action-row-title">${isDPP ? 'Pemilihan Ketua Umum (Munas)' : (isKetum ? 'Ketua Umum Aktif' : 'Ajukan Naik Pangkat Partai')}</div>
+                      <div class="action-row-desc">Naik pangkat butuh loyalitas & jaringan tinggi.</div>
+                    </div>
+                    <button type="button" class="btn-sm btn-primary" id="btn-party-up" ${isKetum ? 'disabled' : ''}>${isDPP ? 'Maju Munas' : (isKetum ? 'Ketum' : 'Lobi Naik')}</button>
                   </div>
                 </div>
                 ${isKetum ? `
-                  <div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border)">
-                    <p class="section-note" style="margin-bottom:8px"><strong>Hak Ketua Umum:</strong> Tunjuk kader perwakilan partai untuk maju di pemilu eksekutif.</p>
+                  <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+                    <p class="section-note" style="margin-bottom:8px"><strong>Hak Ketua Umum:</strong> Tunjuk kader perwakilan partai untuk pemilu eksekutif.</p>
                     <div style="display:flex;gap:6px;flex-wrap:wrap">
                       <button type="button" class="btn-sm btn-dark" data-appoint="bupati">Tunjuk Bupati/Wali Kota</button>
                       <button type="button" class="btn-sm btn-dark" data-appoint="gubernur">Tunjuk Gubernur</button>
                       <button type="button" class="btn-sm btn-primary" data-appoint="presiden">Tunjuk Presiden</button>
                     </div>
-                    ${(state.endorsedHistory || []).length ? `<p class="section-note" style="margin-top:8px">Riwayat usungan terakhir: <strong>${state.endorsedHistory[0].name}</strong> (${state.endorsedHistory[0].office} — ${state.endorsedHistory[0].won ? 'Menang' : 'Kalah'}).</p>` : ''}
                   </div>
                 ` : ''}
-              </div>` : ''}
+              </div>
+            ` : `
+              <div class="card">
+                <div class="action-row">
+                  <div style="width:36px;height:36px;border-radius:10px;background:var(--gold-soft);color:#92400E;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0">⚑</div>
+                  <div class="action-row-main">
+                    <div class="action-row-title">Dirikan partai sendiri</div>
+                    <div class="action-row-desc">Min. 21 th · Butuh Rp 10 M · Masukkan nama partaimu sendiri</div>
+                  </div>
+                  <button type="button" class="btn-sm btn-dark" id="btn-found-party">Rp 10 M</button>
+                </div>
+                <p class="section-note" style="margin-top:8px">Bisa masuk partai mulai usia 17 tahun. Pangkat menentukan peluang partai mengusungmu di pemilu.</p>
+              </div>
+            `}
 
             <div class="card">
               <div class="card-header">
                 <div>
-                  <h3 class="card-title">Peta dukungan partai (38 provinsi)</h3>
-                  <p class="card-subtitle">${selProv.name} — <strong>${topParty.name}</strong> (${selData.topPct}%)</p>
+                  <h3 class="card-title">Peta dukungan provinsi ${myP ? `(${myP.id})` : ''}</h3>
                 </div>
               </div>
               <div class="prov-map-scroll">
                 <div class="prov-grid">
-                  ${PROVINCES.map(p => {
-                    const d = state.provMap[p.code];
-                    const pt = getPartyById(d.topId);
-                    return `<button type="button" class="prov-tile ${p.code === state.selectedProv ? 'selected' : ''}" style="grid-row:${p.r};grid-column:${p.c};background:${pt.color}" data-prov="${p.code}" title="${p.name}: ${pt.name} (${d.topPct}%)">${p.code}<small>${pt.id}</small></button>`;
+                  ${provStats.map(s => {
+                    const bg = myP ? s.tier.bg : getPartyById(s.topId).color;
+                    const isHome = s.p.code === state.provCode;
+                    const isOff = state.office && ['gubernur', 'bupati'].includes(state.office.id) && s.p.code === state.provCode;
+                    const arrow = myP ? (s.trend > 0 ? '▲' : '▼') : '';
+                    return `<button type="button" class="prov-tile ${s.p.code === state.selectedProv ? 'selected' : ''} ${isHome ? 'hometown' : ''} ${isOff ? 'office-here' : ''}" style="grid-row:${s.p.r};grid-column:${s.p.c};background:${bg}" data-prov="${s.p.code}" title="${s.p.name}: ${s.val}%">${s.p.code}<small>${arrow}</small></button>`;
                   }).join('')}
                 </div>
               </div>
-              <div class="party-breakdown">${breakdownHtml}</div>
-              <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <span class="section-note">Safari politik mengubah warna peta jadi partaimu (Rp 100 jt).</span>
-                <button type="button" class="btn-sm btn-primary" id="btn-safari-prov" ${!state.party || state.timeLeft <= 0 ? 'disabled' : ''}>Safari ke ${selProv.code}</button>
+              <div style="background:var(--bg-subtle);border-radius:12px;padding:10px 12px;margin-top:8px">
+                <div style="font-size:0.84rem;font-weight:800">${selProv.name}: ${myP ? selStat.tier.label.toLowerCase() : getPartyById(selData.topId).name}</div>
+                <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px">
+                  ${myP ? `${myP.id} ${String(selStat.val).replace('.', ',')}% (nasional ${String(myShareNat).replace('.', ',')}%), perkiraan ${selStat.estSeats} dari ${selStat.seats} kursi DPR dapil ini.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${selData.topPct}%).`}
+                  ${selProv.code === state.provCode ? ' Kampung halamanmu.' : ''}
+                </div>
+                <div style="margin-top:8px;display:flex;justify-content:flex-end">
+                  <button type="button" class="btn-sm btn-primary" id="btn-safari-prov" ${!state.party || state.timeLeft <= 0 ? 'disabled' : ''}>Safari ke ${selProv.code} (Rp 100 jt)</button>
+                </div>
+              </div>
+              <div class="legend-grid">
+                <span class="legend-item"><span class="legend-box" style="background:#1B6E3A"></span>Basis kuat</span>
+                <span class="legend-item"><span class="legend-box" style="background:#57A773"></span>Di atas rata-rata</span>
+                <span class="legend-item"><span class="legend-box" style="background:#BFA98E"></span>Rata-rata</span>
+                <span class="legend-item"><span class="legend-box" style="background:#E07A6B"></span>Di bawah</span>
+                <span class="legend-item"><span class="legend-box" style="background:#9B2226"></span>Lemah</span>
+                <span class="legend-item">▲ Naik</span>
+                <span class="legend-item">▼ Turun</span>
+                <span class="legend-item"><span class="legend-box" style="border:2px solid #F2B705"></span>Kampung</span>
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-header">
-                <div>
-                  <h3 class="card-title">Peta Partai Nasional & Koalisi</h3>
-                  <p class="card-subtitle">Gabung mulai usia 17 · Dirikan partai sendiri min. 21 th (Rp 10 M)</p>
+            ${myP ? `
+              <div class="card">
+                <div class="card-header"><div><h3 class="card-title">Basis terkuat</h3><p class="card-subtitle">Di sini partaimu paling mudah meraih kursi.</p></div></div>
+                <div class="item-list">
+                  ${top3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${String(s.val).replace('.', ',')}%</strong></div>`).join('')}
                 </div>
-                <button type="button" class="btn-sm btn-dark" id="btn-found-party">Dirikan Partai</button>
               </div>
+              <div class="card">
+                <div class="card-header"><div><h3 class="card-title">Paling lemah</h3><p class="card-subtitle">Butuh kerja ekstra: tokoh populer, jaringan, dan kampanye.</p></div></div>
+                <div class="item-list">
+                  ${bot3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${String(s.val).replace('.', ',')}%</strong></div>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="card">
+              <div class="card-header"><h3 class="card-title">Peta partai nasional</h3></div>
               <div class="item-list">
-                ${PARTIES.map(p => {
+                ${allParties.map(p => {
                   const isMine = state.party && state.party.id === p.id;
                   const inCoal = coalitionList.includes(p.id);
-                  return `
-                  <div class="action-row">
+                  return `<div class="action-row">
+                    <span class="party-logo-sm" style="background:${p.color}">${PARTY_ICONS[p.id] || '⚑'}</span>
                     <div class="action-row-main">
-                      <div class="action-row-title"><span class="party-dot" style="background:${p.color}"></span> ${p.name} <span class="tag">${p.share}%</span> ${inCoal ? '<span class="tag tag-good">Koalisi</span>' : ''}</div>
-                      <div class="action-row-desc">${p.ideologi} · ${p.status}</div>
+                      <div class="action-row-title">${p.name} ${isMine ? '<span class="tag tag-gold">(partaimu)</span>' : ''} ${inCoal ? '<span class="tag tag-good">Koalisi</span>' : ''}</div>
+                      <div class="action-row-desc">${p.ideologi}, ${p.status.toLowerCase()}${p.share < 4 ? ', terancam tak lolos 4%' : ''}</div>
                     </div>
-                    <div style="display:flex;gap:5px;flex-direction:column">
-                      <button type="button" class="btn-sm btn-primary" data-join-party="${p.id}" ${isMine ? 'disabled' : ''}>${isMine ? 'Aktif' : 'Gabung'}</button>
-                      ${state.party && !isMine && !inCoal ? `<button type="button" class="btn-sm btn-outline" data-coal="${p.id}">Lobi Koalisi</button>` : ''}
+                    <div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+                      <strong style="font-size:0.78rem">${String(p.share).replace('.', ',')}% suara</strong>
+                      <div style="display:flex;gap:4px">
+                        <button type="button" class="btn-sm btn-primary" data-join-party="${p.id}" ${isMine ? 'disabled' : ''}>${isMine ? 'Aktif' : 'Gabung'}</button>
+                        ${state.party && !isMine && !inCoal ? `<button type="button" class="btn-sm btn-outline" data-coal="${p.id}">Koalisi</button>` : ''}
+                      </div>
                     </div>
-                  </div>
-                `;
+                  </div>`;
                 }).join('')}
               </div>
             </div>
+
+            ${state.party ? `<button type="button" class="btn-sm btn-outline" id="btn-party-leave" style="width:100%;padding:12px">Keluar dari partai</button>` : ''}
           `;
         } else if (sub === 'pencalonan') {
           const isOpen = state.year === state.nextElectionYear;
@@ -4434,6 +4641,12 @@
         if (partyUp) partyUp.addEventListener('click', lobbyPartyUp);
         const partyLeave = document.getElementById('btn-party-leave');
         if (partyLeave) partyLeave.addEventListener('click', leaveParty);
+        const actPartyBtn = document.getElementById('btn-act-party');
+        if (actPartyBtn) actPartyBtn.addEventListener('click', actInParty);
+        const donatePartyBtn = document.getElementById('btn-donate-party');
+        if (donatePartyBtn) donatePartyBtn.addEventListener('click', donatePartyCash);
+        const boostFacBtn = document.getElementById('btn-boost-faction');
+        if (boostFacBtn) boostFacBtn.addEventListener('click', boostPartyFaction);
         const foundParty = document.getElementById('btn-found-party');
         if (foundParty) foundParty.addEventListener('click', foundCustomParty);
         const findP = document.getElementById('btn-find-partner');
