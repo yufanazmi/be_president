@@ -1,0 +1,20 @@
+{
+  "name": "Istana: Karier, Koalisi, dan Dinasti",
+  "short_name": "Istana",
+  "description": "Simulasi politik dan dinasti Indonesia yang berjalan offline di perangkatmu.",
+  "lang": "id",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#231712",
+  "theme_color": "#2E1F18",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Istana">
+  <rect width="512" height="512" rx="108" fill="#231712"/>
+  <rect x="28" y="28" width="456" height="456" rx="84" fill="none" stroke="#B8922E" stroke-width="10" opacity="0.8"/>
+  <rect x="48" y="48" width="416" height="416" rx="68" fill="#13422F" opacity="0.28"/>
+  <!-- Minimalist Nusantara roof/pediment silhouette -->
+  <path d="M256 108 L134 198 H378 Z" fill="none" stroke="#F2D88B" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M162 216 H350" stroke="#B8922E" stroke-width="10" stroke-linecap="round"/>
+  <!-- Pillars -->
+  <rect x="176" y="236" width="24" height="122" rx="4" fill="#F2D88B"/>
+  <rect x="244" y="236" width="24" height="122" rx="4" fill="#F2D88B"/>
+  <rect x="312" y="236" width="24" height="122" rx="4" fill="#F2D88B"/>
+  <!-- Steps / base -->
+  <rect x="136" y="370" width="240" height="20" rx="6" fill="#B8922E"/>
+  <rect x="116" y="400" width="280" height="22" rx="6" fill="#1B5E43"/>
+</svg>
