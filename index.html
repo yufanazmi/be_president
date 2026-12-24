@@ -2534,6 +2534,25 @@
           ac.score += 4 + Math.min(5, (state.coalitionIds || []).length); ac.steps += 1;
           state.network += 2;
           showToast('Konsolidasi koalisi rampung (+peluang).');
+        } else if (actType === 'riset') {
+          const b = 6 + (state.stats.cerdas >= 60 ? 2 : 0);
+          ac.score += b; ac.steps += 1;
+          (ac.rivals || []).forEach(r => { r.researched = true; r.power = Math.max(18, r.power - 4); });
+          addLog(`Riset oposisi mengungkap titik lemah lawan (+${b}% peluang).`, 'good');
+          showToast(`Riset oposisi selesai! Titik lemah lawan terungkap (+${b}%).`);
+        } else if (actType === 'serang_isu') {
+          ac.score += 8; ac.steps += 1;
+          adjustStat('integritas', -4);
+          if (ac.rivals && ac.rivals.length) {
+            const top = ac.rivals.slice().sort((a, b) => b.power - a.power)[0];
+            top.power = Math.max(15, top.power - 10);
+          }
+          if (rand(1, 100) <= 35) {
+            triggerMediaCrisis('Tudingan kampanye hitam & serangan pribadi terhadap lawan pemilu.', 'Media Nasional', 1, false);
+            showToast('Serangan isu berhasil (+8%), namun memicu Krisis Media!');
+          } else {
+            showToast('Serangan isu menggoyahkan lawan (+8%, Integritas -4).');
+          }
         }
         sfx.click(); render(); saveGame();
       }
@@ -2542,8 +2561,12 @@
         const ac = state.activeCampaign;
         if (!ac) return;
         const off = OFFICES.find(o => o.id === ac.officeId);
+        const savedRivals = ac.rivals || null;
+        const savedMate = ac.runningMate || null;
         state.activeCampaign = null;
         if (off) {
+          state._pendingCampaignRivals = savedRivals;
+          state._pendingRunningMate = savedMate;
           resolveElection(off, 0, ac.score, ac.intDelta, ac.kpkDelta);
         }
         render(); saveGame();
@@ -3132,6 +3155,21 @@
       function isDkiAdminMayor(provCode, city) {
         return provCode === 'JK' && DKI_ADMIN_CITIES.includes(city);
       }
+      const RUNNING_MATE_ARCHETYPES = [
+        { id: 'teknokrat', type: 'Teknokrat & Ekonom', bonus: 5, intD: 4, popD: 1, kpkD: -2, netD: 2, cashD: 0, desc: 'Ahli kebijakan publik & ekonomi; menaikkan citra bersih.' },
+        { id: 'tokoh', type: 'Tokoh Agama / Ormas', bonus: 8, intD: 2, popD: 3, kpkD: 0, netD: 3, cashD: 0, desc: 'Basis massa akar rumput kuat & menjaga loyalitas koalisi.' },
+        { id: 'jenderal', type: 'Mantan Jenderal / Aparat', bonus: 7, intD: 0, popD: 2, kpkD: 1, netD: 5, cashD: 0, desc: 'Figur tegas berjejaring luas di sektor keamanan.' },
+        { id: 'pengusaha', type: 'Pengusaha / Donatur', bonus: 6, intD: -2, popD: 1, kpkD: 6, netD: 4, cashD: 500000000, desc: 'Bantuan dana kampanye Rp 500 jt, sedikit rawan sorotan KPK.' },
+        { id: 'aktivis', type: 'Kader Muda / Aktivis', bonus: 7, intD: 3, popD: 3, kpkD: -1, netD: 1, cashD: 0, desc: 'Menarik pemilih muda & meningkatkan karisma kampanye.' }
+      ];
+      const RIVAL_ARCHETYPES = [
+        { label: 'Petahana Kuat', weak: 'Rentan isu capaian & kejenuhan publik' },
+        { label: 'Teknokrat Bersih', weak: 'Kurang mengakar di basis massa akar rumput' },
+        { label: 'Populis Karismatik', weak: 'Program kerja dinilai kurang realistis' },
+        { label: 'Konglomerat', weak: 'Rawan isu konflik kepentingan bisnis' },
+        { label: 'Aktivis Rakyat', weak: 'Pendanaan & mesin partai terbatas' }
+      ];
+
       function ensureSpecialRegions() {
         if (!state.diyMonarch) {
           state.diyMonarch = { name: 'Sri Sultan Hamengku Buwono X', age: 78, heir: 'GKR Mangkubumi', gen: 1 };
@@ -3139,6 +3177,193 @@
         if (!state.dkiMayors) state.dkiMayors = {};
         if (!state.partyLeaderScandal) state.partyLeaderScandal = { active: false, name: '', amount: '', partyId: '' };
         if (!state.electionStats) state.electionStats = { wins: 0, losses: 0, bestPct: 0, worstPct: 100 };
+        if (!state.mediaCrisis) state.mediaCrisis = { active: false, title: '', source: '', severity: 1 };
+        if (typeof state.centerRelation !== 'number') state.centerRelation = 55;
+        if (typeof state.dynastyHeat !== 'number') state.dynastyHeat = 0;
+      }
+
+      function generateCampaignRivals(officeId) {
+        const cnt = officeId === 'dpd' ? 3 : 2;
+        const myPId = state.party ? state.party.id : 'IND';
+        const pool = PARTIES.filter(x => x.id !== myPId);
+        const used = new Set();
+        const out = [];
+        for (let i = 0; i < cnt; i++) {
+          const g = Math.random() < 0.7 ? 'L' : 'P';
+          const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+          const rp = pick(pool.filter(p => !used.has(p.id))) || pick(PARTIES);
+          used.add(rp.id);
+          const arch = pick(RIVAL_ARCHETYPES);
+          out.push({ name: nm, party: officeId === 'dpd' ? 'IND' : rp.id, archetype: arch.label, weak: arch.weak, power: rand(44, 62), researched: false });
+        }
+        return out;
+      }
+
+      function getCampaignStandings(ac) {
+        const off = OFFICES.find(o => o.id === ac.officeId) || OFFICES[0];
+        const myPower = Math.max(12, computeElectionChance(off, ac.score));
+        const rivals = (ac.rivals && ac.rivals.length) ? ac.rivals : [];
+        const total = myPower + rivals.reduce((s, r) => s + Math.max(10, r.power), 0);
+        const myPct = Math.max(5, Math.min(88, Math.round((myPower / total) * 100)));
+        let left = 100 - myPct;
+        const rows = [{ name: `${state.firstName} ${state.lastName}`, party: state.party ? state.party.id : 'IND', pct: myPct, isMe: true, archetype: ac.runningMate ? `Didampingi ${ac.runningMate.name}` : 'Kandidat Utama', weak: '', researched: true }];
+        rivals.forEach((r, idx) => {
+          const share = idx === rivals.length - 1 ? Math.max(1, left) : Math.max(1, Math.min(left - (rivals.length - 1 - idx), Math.round((Math.max(10, r.power) / total) * 100)));
+          left -= share;
+          rows.push({ name: r.name, party: r.party, pct: share, isMe: false, archetype: r.archetype, weak: r.weak, researched: !!r.researched });
+        });
+        return rows.sort((a, b) => b.pct - a.pct);
+      }
+
+      function openRunningMateModal() {
+        const ac = state.activeCampaign;
+        if (!ac || !['presiden', 'gubernur', 'bupati'].includes(ac.officeId)) return;
+        const title = ac.officeId === 'presiden' ? 'Pilih Cawapres' : (ac.officeId === 'gubernur' ? 'Pilih Cawagub' : 'Pilih Cawalkot / Cabup');
+        const opts = RUNNING_MATE_ARCHETYPES.map(t => {
+          const g = Math.random() < 0.72 ? 'L' : 'P';
+          const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+          const p = state.party && Math.random() < 0.45 ? state.party.id : (pick(PARTIES).id);
+          return {
+            label: `${nm} (${p}) — ${t.type}`,
+            sub: `+${t.bonus}% peluang · ${t.desc}`,
+            onClick: () => {
+              if (ac.runningMate) {
+                ac.score -= (ac.runningMate.bonus || 0);
+                ac.kpkDelta = (ac.kpkDelta || 0) - (ac.runningMate.kpkD || 0);
+                ac.intDelta = (ac.intDelta || 0) - (ac.runningMate.intD || 0);
+              }
+              ac.runningMate = { name: nm, party: p, type: t.type, bonus: t.bonus, kpkD: t.kpkD, intD: t.intD };
+              ac.score += t.bonus;
+              ac.kpkDelta = (ac.kpkDelta || 0) + t.kpkD;
+              ac.intDelta = (ac.intDelta || 0) + t.intD;
+              if (t.cashD > 0) state.cash += t.cashD;
+              state.network += t.netD;
+              adjustStat('populer', t.popD);
+              addLog(`Memilih pasangan ${nm} (${t.type}) untuk maju ${ac.title}.`, 'good');
+              sfx.good(); showToast(`${nm} resmi jadi pasanganmu (+${t.bonus}% peluang)!`);
+              render(); saveGame();
+            }
+          };
+        });
+        openModal(title, `Pilih satu pasangan yang paling cocok dengan strategi kampanye <strong>${ac.title}</strong>:`, [...opts, { label: 'Batal' }]);
+      }
+
+      function getCenterRelation() {
+        ensureSpecialRegions();
+        const pres = state.currentPresident || { name: 'Presiden Petahana', partyId: 'PGR' };
+        const myPId = state.party ? state.party.id : null;
+        const coal = state.coalitionIds || [];
+        const isAlly = !!myPId && (myPId === pres.partyId || coal.includes(pres.partyId));
+        const status = isAlly ? 'Koalisi / Sejalan' : (myPId ? 'Oposisi / Berlawanan' : 'Independen / Netral');
+        return { pres, isAlly, status, score: clamp(state.centerRelation) };
+      }
+
+      function doCenterRelationAction(act) {
+        if (!state.office || !['gubernur', 'bupati'].includes(state.office.id)) return;
+        if (!spendPolTime(1)) return;
+        ensureSpecialRegions();
+        const rel = getCenterRelation();
+        if (act === 'lobi_pusat') {
+          state.centerRelation = clamp(state.centerRelation + rand(10, 16));
+          state.network += 2;
+          if (!rel.isAlly) adjustStat('populer', -2);
+          if (rand(1, 100) <= 55) {
+            const grant = state.office.id === 'gubernur' ? 1500000000000 : 450000000000;
+            state.office.budget = (state.office.budget || 0) + grant;
+            addLog(`Lobi ke Presiden ${rel.pres.name} sukses! Daerah dapat tambahan transfer ${fmtRp(grant)}.`, 'good');
+            showToast(`Lobi berhasil! Transfer pusat +${fmtRp(grant)}.`);
+          } else {
+            addLog(`Berkoordinasi dengan pemerintah pusat (hubungan kini ${state.centerRelation}/100).`, 'good');
+            showToast(`Hubungan pusat naik menjadi ${state.centerRelation}/100.`);
+          }
+        } else if (act === 'kritik_pusat') {
+          state.centerRelation = clamp(state.centerRelation - rand(10, 15));
+          adjustStat('populer', 5);
+          adjustStat('integritas', 1);
+          if (state.office) state.office.approval = clamp(state.office.approval + 4);
+          addLog(`Mengkritik terbuka kebijakan pusat terkait anggaran daerah (Populer +5, Hubungan Pusat ${state.centerRelation}/100).`, 'normal');
+          showToast(`Sikap tegas diapresiasi warga! (+5 Populer, Hubungan Pusat ${state.centerRelation}/100).`);
+        }
+        sfx.click(); render(); saveGame();
+      }
+
+      function triggerMediaCrisis(title, source, severity = 1, openNow = false) {
+        ensureSpecialRegions();
+        state.mediaCrisis = { active: true, title, source, severity };
+        addLog(`KRISIS MEDIA (${source}): ${title}`, 'bad');
+        if (openNow) openMediaCrisisModal();
+      }
+
+      function openMediaCrisisModal() {
+        ensureSpecialRegions();
+        const mc = state.mediaCrisis;
+        if (!mc || !mc.active) return showToast('Tidak ada krisis media aktif saat ini.');
+        openModal(
+          `📺 Krisis Media: ${mc.source}`,
+          `Sorotan tajam sedang menyerangmu:<br><strong>"${mc.title}"</strong><br>Pilih langkah klarifikasi untuk memulihkan citra:`,
+          [
+            {
+              label: 'Konferensi Pers Terbuka',
+              sub: 'Berbasis Cerdas & Karisma · potensi +Integritas & turunkan Risiko KPK',
+              onClick: () => {
+                const ok = (state.stats.cerdas + state.stats.karisma) >= 95 || rand(1, 100) <= 65;
+                if (ok) {
+                  adjustStat('integritas', 4); adjustStat('populer', 3); state.kpkRisk = Math.max(0, state.kpkRisk - 4);
+                  if (state.office) state.office.approval = clamp(state.office.approval + 3);
+                  addLog('Konferensi pers terbuka berjalan meyakinkan. Krisis media mereda.', 'good');
+                  showToast('Konferensi pers sukses! Citra membaik.');
+                } else {
+                  adjustStat('populer', -3); if (state.office) state.office.approval = clamp(state.office.approval - 3);
+                  addLog('Jawaban saat konferensi pers dinilai berbelit-belit oleh wartawan.', 'bad');
+                  showToast('Konferensi pers kurang meyakinkan (-3 Populer).');
+                }
+                state.mediaCrisis = { active: false, title: '', source: '', severity: 1 };
+              }
+            },
+            {
+              label: 'Hak Jawab Resmi ke Media / Dewan Pers',
+              sub: 'Biaya Rp 150 jt · aman, +3 Integritas, krisis tuntas',
+              disabled: state.cash < 150000000,
+              onClick: () => {
+                state.cash -= 150000000;
+                adjustStat('integritas', 3);
+                if (state.office) state.office.approval = clamp(state.office.approval + 2);
+                state.mediaCrisis = { active: false, title: '', source: '', severity: 1 };
+                addLog('Mengajukan hak jawab resmi ke media & Dewan Pers. Klarifikasi dimuat.', 'good');
+                showToast('Hak jawab resmi dimuat (+3 Integritas).');
+              }
+            },
+            {
+              label: 'Bantah Lewat Buzzer / Tim Media',
+              sub: 'Biaya Rp 300 jt · +6 Populer, Integritas -5 (risiko blunder 30%)',
+              disabled: state.cash < 300000000,
+              onClick: () => {
+                state.cash -= 300000000;
+                adjustStat('populer', 6); adjustStat('integritas', -5);
+                if (rand(1, 100) <= 30) {
+                  state.kpkRisk = clamp(state.kpkRisk + 6);
+                  addLog('Operasi buzzer terungkap ke publik! Risiko KPK +6.', 'bad');
+                  showToast('Waduh, buzzer terungkap (+6 Risiko KPK)!');
+                } else {
+                  addLog('Narasi tandingan berhasil menenggelamkan isu media.', 'normal');
+                  showToast('Krisis berhasil diredam tim media.');
+                }
+                state.mediaCrisis = { active: false, title: '', source: '', severity: 1 };
+              }
+            },
+            {
+              label: 'Tutup Mulut (No Comment)',
+              sub: 'Gratis · Populer -5, Kepuasan -4',
+              onClick: () => {
+                adjustStat('populer', -5);
+                if (state.office) state.office.approval = clamp(state.office.approval - 4);
+                state.mediaCrisis = { active: false, title: '', source: '', severity: 1 };
+                addLog('Memilih diam saat diserang media (Populer -5).', 'bad');
+                showToast('Sikap diam menurunkan kepercayaan publik.');
+              }
+            }
+          ]
+        );
       }
 
       function computeElectionChance(off, boost) {
@@ -3660,19 +3885,19 @@
             {
               label: 'Daftar Kampanye Bersih & Blusukan',
               sub: `Biaya ${fmtRp(off.campaignCost)} · Mulai proses debat & blusukan pakai waktu politik`,
-              onClick: () => { state.cash -= off.campaignCost; state.activeCampaign = { officeId: off.id, title: off.title, score: 0, steps: 0, intDelta: 2, kpkDelta: 0 }; showToast('Kampanye dimulai! Lakukan tahapan di tab Pencalonan.'); }
+              onClick: () => { state.cash -= off.campaignCost; state.activeCampaign = { officeId: off.id, title: off.title, score: 0, steps: 0, intDelta: 2, kpkDelta: 0, rivals: generateCampaignRivals(off.id), runningMate: null }; showToast('Kampanye dimulai! Cek lawan & pilih pasangan di tab Pencalonan.'); }
             },
             {
               label: 'Daftar Kampanye Masif & Iklan TV',
               sub: `Biaya ${fmtRp(off.campaignCost * 1.5)} · Bonus awal +12%`,
               disabled: state.cash < off.campaignCost * 1.5,
-              onClick: () => { state.cash -= off.campaignCost * 1.5; state.activeCampaign = { officeId: off.id, title: off.title, score: 12, steps: 0, intDelta: 0, kpkDelta: 0 }; showToast('Kampanye masif dimulai!'); }
+              onClick: () => { state.cash -= off.campaignCost * 1.5; state.activeCampaign = { officeId: off.id, title: off.title, score: 12, steps: 0, intDelta: 0, kpkDelta: 0, rivals: generateCampaignRivals(off.id), runningMate: null }; showToast('Kampanye masif dimulai!'); }
             },
             {
               label: 'Daftar + Serangan Fajar (Uang Haram)',
               sub: `Biaya ${fmtRp(off.campaignCost * 1.2)} · Bonus +20%, Integritas -14, Risiko KPK +25`,
               disabled: state.cash < off.campaignCost * 1.2,
-              onClick: () => { state.cash -= off.campaignCost * 1.2; state.activeCampaign = { officeId: off.id, title: off.title, score: 20, steps: 0, intDelta: -14, kpkDelta: 25 }; showToast('Kampanye dimulai (rawan KPK!).'); }
+              onClick: () => { state.cash -= off.campaignCost * 1.2; state.activeCampaign = { officeId: off.id, title: off.title, score: 20, steps: 0, intDelta: -14, kpkDelta: 25, rivals: generateCampaignRivals(off.id), runningMate: null }; showToast('Kampanye dimulai (rawan KPK!).'); }
             },
             { label: 'Batal', sub: 'Kembali ke daftar pencalonan' }
           ]
@@ -3724,7 +3949,9 @@
         if (off.id === 'presiden') {
           const votePct = clamp(Math.round(30 + (chance - 30) * 0.48 + rand(-6, 6)), 18, 66);
           const myPId = state.party ? state.party.id : 'IND';
-          const r1Rows = buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPId, votePct, 2, null);
+          const fixedR1 = state._pendingCampaignRivals || null;
+          state._pendingCampaignRivals = null;
+          const r1Rows = buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPId, votePct, 2, fixedR1);
           const r1Bars = renderVoteBars(r1Rows);
           if (votePct >= 51) {
             winOffice(off, `MENANG PUTARAN PERTAMA (${votePct}% suara)!`, r1Bars);
@@ -3762,18 +3989,20 @@
         const roll = rand(1, 100);
         const myPIdN = state.party ? state.party.id : 'IND';
         const rivalCntN = off.id === 'dpd' ? 3 : 2;
+        const fixedRO = state._pendingCampaignRivals || null;
+        state._pendingCampaignRivals = null;
         if (roll <= chance) {
           const wPct = rand(44, 64);
-          const bars = renderVoteBars(buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPIdN, wPct, rivalCntN, null));
+          const bars = renderVoteBars(buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPIdN, wPct, rivalCntN, fixedRO));
           winOffice(off, `meraih ${wPct}% suara`, bars);
         } else if (['bupati', 'gubernur'].includes(off.id) && roll <= chance + 12) {
           const lPct = rand(45, 49);
-          const bars = renderVoteBars(buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPIdN, lPct, 1, null));
+          const bars = renderVoteBars(buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPIdN, lPct, 1, fixedRO ? [fixedRO[0]] : null));
           addConflictRival(`Lawan sengketa ${off.title}`);
           loseOfficeWithMK(off, `Suara kamu kalah tipis dalam pemilihan ${off.title} (selisih < 5%).${bars}`, lPct);
         } else {
           const lPct = rand(16, 36);
-          const bars = renderVoteBars(buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPIdN, lPct, rivalCntN, null));
+          const bars = renderVoteBars(buildVoteBreakdown(`${state.firstName} ${state.lastName}`, myPIdN, lPct, rivalCntN, fixedRO));
           loseOffice(off, `Suara belum cukup (${lPct}%).`, bars);
         }
       }
@@ -3813,8 +4042,10 @@
           yearInTerm: 1,
           approval: clamp(62 + rand(-5, 12)),
           budget: off.id === 'gubernur' ? 30300000000000 : off.budget,
-          salaryMo: off.salaryMo
+          salaryMo: off.salaryMo,
+          runningMate: state._pendingRunningMate || null
         };
+        state._pendingRunningMate = null;
         state.polTimeMax = 5;
         state.polTimeLeft = 5;
         adjustStat('populer', 10 + off.level * 3);
@@ -4427,33 +4658,95 @@
       }
 
       function recommendChildPolitics(chIdx) {
+        ensureSpecialRegions();
         const ch = (state.family && state.family.children || [])[chIdx];
         if (!ch || ch.age < 21) return showToast('Anak minimal usia 21 tahun.');
+        if (ch.polRole) return openChildPoliticsModal(chIdx);
         if (!state.office && !(state.party && state.party.rankIdx >= 4)) return showToast('Butuh jabatan publik atau posisi petinggi partai.');
-        if (ch.polRole) return showToast(`${ch.name} sudah aktif sebagai ${ch.polRole}.`);
         openModal(
           `Karier Politik ${ch.name}`,
           `Anakmu <strong>${ch.name}</strong> (${ch.age} th) meminta dukungan untuk masuk panggung politik:`,
           [
             {
-              label: 'Rekomendasikan Jadi Calon Kepala Daerah / DPR',
-              sub: 'Dinasti menguat (+8 Jaringan), risiko kritik nepotisme (Integritas -4, Kepuasan -3)',
+              label: 'Rekomendasikan Jalur Cepat (Kepala Daerah / Menteri)',
+              sub: '+8 Jaringan, Integritas -4, Isu Dinasti +25',
               onClick: () => {
-                ch.polRole = state.office && state.office.id === 'presiden' ? 'Menteri / Kepala Badan' : 'Caleg DPR / Kepala Daerah';
+                ch.polRole = state.office && state.office.id === 'presiden' ? 'Menteri / Kepala Badan' : 'Wali Kota / Bupati';
+                ch.polParty = state.party ? state.party.id : 'IND';
+                ch.polApproval = 58;
+                ch.polYears = 0;
+                state.dynastyHeat = clamp((state.dynastyHeat || 0) + 25);
                 state.network += 8;
                 adjustStat('integritas', -4);
                 if (state.office) state.office.approval = clamp(state.office.approval - 3);
-                addLog(`Merekomendasikan ${ch.name} maju sebagai ${ch.polRole} (isu politik dinasti muncul).`, 'normal');
-                sfx.good(); showToast(`${ch.name} resmi jadi ${ch.polRole}!`);
+                addLog(`Merekomendasikan ${ch.name} maju sebagai ${ch.polRole} (Isu Politik Dinasti ${state.dynastyHeat}/100).`, 'normal');
+                sfx.good(); showToast(`${ch.name} resmi menjadi ${ch.polRole}!`);
                 render(); saveGame();
               }
             },
             {
-              label: 'Biarkan Merintis dari Bawah',
-              sub: 'Citra bersih (+4 Integritas, +2 Kepuasan)',
-              onClick: () => { adjustStat('integritas', 4); if (state.office) state.office.approval = clamp(state.office.approval + 2); addLog(`Meminta ${ch.name} merintis karier politik tanpa jalur khusus.`, 'good'); sfx.good(); render(); saveGame(); }
+              label: 'Biarkan Merintis dari Bawah (DPRD)',
+              sub: '+4 Integritas, Isu Dinasti +6 (karier tetap tercatat)',
+              onClick: () => {
+                ch.polRole = 'Anggota DPRD';
+                ch.polParty = state.party ? state.party.id : 'IND';
+                ch.polApproval = 62;
+                ch.polYears = 0;
+                state.dynastyHeat = clamp((state.dynastyHeat || 0) + 6);
+                adjustStat('integritas', 4);
+                if (state.office) state.office.approval = clamp(state.office.approval + 2);
+                addLog(`${ch.name} mulai merintis karier politik sebagai Anggota DPRD.`, 'good');
+                sfx.good(); showToast(`${ch.name} mulai sebagai Anggota DPRD!`);
+                render(); saveGame();
+              }
             },
             { label: 'Batal' }
+          ]
+        );
+      }
+
+      function openChildPoliticsModal(chIdx) {
+        ensureSpecialRegions();
+        const ch = (state.family && state.family.children || [])[chIdx];
+        if (!ch || !ch.polRole) return;
+        openModal(
+          `Karier Politik: ${ch.name}`,
+          `Jabatan: <strong>${ch.polRole}</strong> (${ch.polParty || 'IND'})<br>Masa kerja: <strong>${ch.polYears || 0} th</strong> · Approval: <strong>${ch.polApproval || 60}%</strong><br>Sorotan Isu Dinasti: <strong>${state.dynastyHeat || 0}/100</strong>`,
+          [
+            {
+              label: 'Mentoring & Bantu Kampanye (1 waktu pribadi)',
+              sub: 'Approval anak +8%, Isu Dinasti +4',
+              onClick: () => {
+                if (!spendTime(1)) return;
+                ch.polApproval = clamp((ch.polApproval || 60) + 8);
+                state.dynastyHeat = clamp((state.dynastyHeat || 0) + 4);
+                addLog(`Mendampingi karier politik ${ch.name} (Approval ${ch.polApproval}%).`, 'good');
+                showToast(`Approval ${ch.name} naik jadi ${ch.polApproval}%!`);
+              }
+            },
+            {
+              label: 'Bela Terbuka dari Kritik Dinasti',
+              sub: 'Populer +2, Integritas -3, Isu Dinasti +8',
+              onClick: () => {
+                adjustStat('populer', 2); adjustStat('integritas', -3);
+                state.dynastyHeat = clamp((state.dynastyHeat || 0) + 8);
+                ch.polApproval = clamp((ch.polApproval || 60) + 4);
+                addLog(`Membela posisi ${ch.name} dari kritik politik dinasti.`, 'normal');
+                showToast('Pembelaan disampaikan ke publik.');
+              }
+            },
+            {
+              label: 'Jaga Jarak & Tegaskan Independen',
+              sub: 'Integritas +5, Isu Dinasti -12, Approval anak -4',
+              onClick: () => {
+                adjustStat('integritas', 5);
+                state.dynastyHeat = clamp((state.dynastyHeat || 0) - 12);
+                ch.polApproval = clamp((ch.polApproval || 60) - 4);
+                addLog(`Menegaskan ${ch.name} berkarier secara independen (Isu Dinasti turun ke ${state.dynastyHeat}/100).`, 'good');
+                showToast(`Isu Dinasti turun menjadi ${state.dynastyHeat}/100.`);
+              }
+            },
+            { label: 'Tutup' }
           ]
         );
       }
@@ -5055,6 +5348,46 @@
               { label: 'Pantau Dulu' }
             ]
           );
+        }
+
+        // Center vs Regional annual effect
+        if (state.office && ['gubernur', 'bupati'].includes(state.office.id)) {
+          const cr = getCenterRelation();
+          if (cr.isAlly && rand(1, 100) <= 50) state.centerRelation = clamp(state.centerRelation + 3);
+          if (!cr.isAlly && rand(1, 100) <= 45) state.centerRelation = clamp(state.centerRelation - 3);
+          if (state.centerRelation < 35) {
+            state.office.approval = clamp(state.office.approval - 3);
+            addLog(`KONFLIK PUSAT-DAERAH: Hubungan dengan pusat tegang (${state.centerRelation}/100), transfer anggaran tersendat.`, 'bad');
+          } else if (state.centerRelation >= 75) {
+            state.office.approval = clamp(state.office.approval + 2);
+            addLog(`SINERGI PUSAT-DAERAH: Hubungan harmonis (${state.centerRelation}/100) memperlancar proyek daerah.`, 'good');
+          }
+        }
+
+        // Family political careers progression & dynasty heat
+        let hasActivePolChild = false;
+        (state.family && state.family.children || []).forEach(ch => {
+          if (ch.polRole) {
+            hasActivePolChild = true;
+            ch.polYears = (ch.polYears || 0) + 1;
+            ch.polApproval = clamp((ch.polApproval || 60) + rand(-5, 7));
+            if (ch.polYears >= 3 && ch.polApproval >= 68) {
+              if (ch.polRole === 'Anggota DPRD') { ch.polRole = 'Wali Kota / Bupati'; ch.polYears = 0; addLog(`KARIER ANAK: ${ch.name} berhasil terpilih menjadi ${ch.polRole}!`, 'good'); }
+              else if (ch.polRole === 'Wali Kota / Bupati') { ch.polRole = 'Anggota DPR RI'; ch.polYears = 0; addLog(`KARIER ANAK: ${ch.name} melangkah naik menjadi ${ch.polRole}!`, 'good'); }
+            }
+          }
+        });
+        if (!hasActivePolChild && state.dynastyHeat > 0) state.dynastyHeat = clamp(state.dynastyHeat - 3);
+
+        // Media crisis triggers
+        if (state.inJailYears === 0 && (!state.mediaCrisis || !state.mediaCrisis.active)) {
+          if (state.kpkRisk >= 55 && rand(1, 100) <= 22) {
+            triggerMediaCrisis('Dugaan keterlibatan dalam proyek bermasalah mulai ramai diberitakan.', 'Investigasi Media', 2, false);
+          } else if (state.dynastyHeat >= 45 && rand(1, 100) <= 18) {
+            triggerMediaCrisis('Sorotan publik & pengamat terkait isu politik dinasti dan nepotisme.', 'Editorial Nasional', 1, false);
+          } else if ((state.office || state.stats.populer >= 55) && rand(1, 100) <= 9) {
+            triggerMediaCrisis('Beredar isu kontroversial tentang pernyataanmu di media sosial.', 'Viral Medsos', 1, false);
+          }
         }
 
         // Iconic corps cases & AI invitations
@@ -6056,22 +6389,59 @@
                   <div style="margin-top:4px;color:var(--text-muted)"><strong>Rekam Jejakmu:</strong> Menang ${(state.electionStats || {}).wins || 0}× · Kalah ${(state.electionStats || {}).losses || 0}×</div>
                 </div>
               </div>` : ''}
-            ${ac ? `
+            ${(state.mediaCrisis && state.mediaCrisis.active) ? `
+              <div class="card" style="border:1.5px solid var(--bad);background:#FFF5F5">
+                <div class="action-row" style="padding:2px 0;background:transparent;border:none">
+                  <div class="action-row-main">
+                    <div class="action-row-title" style="color:var(--bad)">📺 Krisis Media: ${state.mediaCrisis.source}</div>
+                    <div class="action-row-desc">${state.mediaCrisis.title}</div>
+                  </div>
+                  <button type="button" class="btn-sm btn-danger" id="btn-media-crisis">Jawab</button>
+                </div>
+              </div>` : ''}
+            ${ac ? (() => {
+              const standings = getCampaignStandings(ac);
+              const needsMate = ['presiden', 'gubernur', 'bupati'].includes(ac.officeId);
+              return `
               <div class="card" style="border:2px solid var(--gold);background:var(--gold-soft)">
                 <div class="card-header">
                   <div>
                     <h3 class="card-title">Kampanye Aktif: ${ac.title}</h3>
-                    <p class="card-subtitle">Tahap: ${ac.steps}/5 · Bonus kampanye: +${ac.score}% · Est. peluang menang: <strong>${computeElectionChance(OFFICES.find(o => o.id === ac.officeId) || OFFICES[0], ac.score)}%</strong> · Waktu politik: ${state.polTimeLeft}</p>
+                    <p class="card-subtitle">Tahap: ${ac.steps}/5 · Bonus: +${ac.score}% · Est. menang: <strong>${computeElectionChance(OFFICES.find(o => o.id === ac.officeId) || OFFICES[0], ac.score)}%</strong> · Waktu politik: ${state.polTimeLeft}</p>
                   </div>
                 </div>
+                ${needsMate ? `
+                  <div class="action-row" style="margin-bottom:8px;background:#fff;border-color:var(--border)">
+                    <div class="action-row-main">
+                      <div class="action-row-title">${ac.runningMate ? `Pasangan: ${ac.runningMate.name} (${ac.runningMate.party})` : 'Belum Pilih Pasangan'}</div>
+                      <div class="action-row-desc">${ac.runningMate ? `${ac.runningMate.type} · Bonus +${ac.runningMate.bonus}% peluang` : 'Pilih Cawapres / Cawagub / Cawalkot untuk bonus suara & jaringan.'}</div>
+                    </div>
+                    <button type="button" class="btn-sm btn-primary" id="btn-pick-mate">${ac.runningMate ? 'Ganti' : 'Pilih'}</button>
+                  </div>` : ''}
+                <div style="margin-bottom:10px;padding:8px 10px;background:#fff;border-radius:10px;border:1px solid var(--border)">
+                  <div style="font-size:0.7rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px">Head-to-Head Lawan (Survei Sementara)</div>
+                  ${standings.map((r, i) => `
+                    <div style="margin-bottom:${i === standings.length - 1 ? 0 : 6}px">
+                      <div style="display:flex;justify-content:space-between;font-size:0.74rem;font-weight:${r.isMe ? '800' : '600'}">
+                        <span>${i + 1}. ${r.name} <span style="color:var(--text-muted)">(${r.party})</span>${r.isMe ? ' ⭐' : ''}</span>
+                        <strong>${fmtPct(r.pct)}%</strong>
+                      </div>
+                      ${!r.isMe && r.researched ? `<div style="font-size:0.68rem;color:var(--text-muted)">${r.archetype} — <em>${r.weak}</em></div>` : ''}
+                      <div style="height:5px;background:#E5D9C7;border-radius:999px;overflow:hidden;margin-top:2px">
+                        <div style="width:${Math.min(100, r.pct)}%;height:100%;background:${r.isMe ? 'var(--good)' : '#9CA3AF'};border-radius:999px"></div>
+                      </div>
+                    </div>`).join('')}
+                </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
-                  <button type="button" class="btn-sm btn-outline" data-camp="blusukan" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Blusukan (1 waktu)</button>
-                  <button type="button" class="btn-sm btn-outline" data-camp="debat" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Debat Publik (1 waktu)</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="blusukan" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Blusukan</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="debat" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Debat Publik</button>
                   <button type="button" class="btn-sm btn-outline" data-camp="iklan" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Iklan TV (Rp 500 jt)</button>
-                  <button type="button" class="btn-sm btn-outline" data-camp="koalisi" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Konsolidasi Koalisi</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="koalisi" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Koalisi</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="riset" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Riset Oposisi</button>
+                  <button type="button" class="btn-sm btn-outline" data-camp="serang_isu" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Serangan Isu</button>
                 </div>
                 <button type="button" class="btn-sm btn-dark" id="btn-finish-camp" style="width:100%">Lihat Hasil Pemilihan</button>
-              </div>` : ''}
+              </div>`; })() : ''}
             <div class="card">
               <div class="card-header">
                 <div>
@@ -6259,6 +6629,33 @@
                   </div>
                 </div>` : ''}
 
+                ${(state.mediaCrisis && state.mediaCrisis.active) ? `
+                <div class="card" style="border:1.5px solid var(--bad);background:#FFF5F5">
+                  <div class="action-row" style="padding:2px 0;background:transparent;border:none">
+                    <div class="action-row-main">
+                      <div class="action-row-title" style="color:var(--bad)">📺 Krisis Media: ${state.mediaCrisis.source}</div>
+                      <div class="action-row-desc">${state.mediaCrisis.title}</div>
+                    </div>
+                    <button type="button" class="btn-sm btn-danger" id="btn-media-crisis">Jawab</button>
+                  </div>
+                </div>` : ''}
+                ${o.runningMate ? `
+                <div class="card" style="border:1px solid var(--border);background:var(--bg-subtle)">
+                  <div style="font-size:0.76rem"><strong>🤝 Wakil / Pasangan:</strong> ${o.runningMate.name} (${o.runningMate.party}) — ${o.runningMate.type}</div>
+                </div>` : ''}
+                ${['gubernur', 'bupati'].includes(o.id) ? (() => { const cr = getCenterRelation(); return `
+                <div class="card" style="border:1px solid ${cr.isAlly ? 'var(--good)' : 'var(--gold)'};background:${cr.isAlly ? '#F0FDF4' : '#FFFBEB'}">
+                  <div class="card-header">
+                    <div>
+                      <h3 class="card-title">Hubungan Pusat vs Daerah</h3>
+                      <p class="card-subtitle">Presiden: <strong>${cr.pres.name}</strong> (${cr.pres.partyId}) · Status: <strong>${cr.status}</strong> · Skor: <strong>${cr.score}/100</strong></p>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn-sm btn-primary" data-center="lobi_pusat" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Lobi Pusat (Dana DAK)</button>
+                    <button type="button" class="btn-sm btn-outline" data-center="kritik_pusat" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Kritik Kebijakan Pusat</button>
+                  </div>
+                </div>`; })() : ''}
                 ${o.id === 'gubernur' && state.provCode === 'JK' ? (() => { ensureSpecialRegions(); const cnt = Object.keys(state.dkiMayors || {}).length; return `
                 <div class="card" style="border:1.5px solid #3B82F6;background:#EFF6FF">
                   <div class="action-row" style="padding:2px 0;background:transparent;border:none">
@@ -6472,7 +6869,8 @@
                 <div class="action-row"><div class="action-row-main"><div class="action-row-title">Ayah: ${state.family.father.name}</div><div class="action-row-desc">${state.family.father.alive ? `${state.family.father.age} tahun` : 'Almarhum'}</div></div></div>
                 <div class="action-row"><div class="action-row-main"><div class="action-row-title">Ibu: ${state.family.mother.name}</div><div class="action-row-desc">${state.family.mother.alive ? `${state.family.mother.age} tahun` : 'Almarhumah'}</div></div></div>
                 ${state.family.spouse ? `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Pasangan: ${state.family.spouse.name}</div><div class="action-row-desc">${state.family.spouse.age} th · Hubungan ${state.family.spouse.rel}/100</div></div></div>` : ''}
-                ${state.family.children.map((c, idx) => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Anak: ${c.name} ${c.track ? `<span class="tag tag-good">${c.track}</span>` : ''} ${c.polRole ? `<span class="tag tag-gold">${c.polRole}</span>` : ''}</div><div class="action-row-desc">${c.age} th (${c.gender === 'L' ? 'Laki-laki' : 'Perempuan'})</div></div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn-sm btn-outline" data-guide-child="${idx}" ${c.age < 12 ? 'disabled' : ''}>Arahkan</button>${c.age >= 21 ? `<button type="button" class="btn-sm btn-primary" data-child-pol="${idx}" ${c.polRole ? 'disabled' : ''}>${c.polRole ? 'Aktif' : 'Politik'}</button>` : ''}</div></div>`).join('')}
+                ${(state.dynastyHeat || 0) > 0 ? `<div class="action-row" style="border-color:var(--gold);background:var(--gold-soft)"><div class="action-row-main"><div class="action-row-title">Isu Politik Dinasti: ${state.dynastyHeat}/100</div><div class="action-row-desc">${state.dynastyHeat >= 45 ? 'Sorotan tinggi — rawan memicu krisis media.' : 'Masih terkendali di mata publik.'}</div></div></div>` : ''}
+                ${state.family.children.map((c, idx) => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">Anak: ${c.name} ${c.track ? `<span class="tag tag-good">${c.track}</span>` : ''} ${c.polRole ? `<span class="tag tag-gold">${c.polRole}</span>` : ''}</div><div class="action-row-desc">${c.age} th (${c.gender === 'L' ? 'Laki-laki' : 'Perempuan'})${c.polRole ? ` · ${c.polParty || 'IND'} · ${c.polYears || 0} th · Approval ${c.polApproval || 60}%` : ''}</div></div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn-sm btn-outline" data-guide-child="${idx}" ${c.age < 12 ? 'disabled' : ''}>Arahkan</button>${c.age >= 21 ? `<button type="button" class="btn-sm btn-primary" data-child-pol="${idx}">${c.polRole ? 'Kelola' : 'Politik'}</button>` : ''}</div></div>`).join('')}
               </div>
               <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
                 <button type="button" class="btn-sm btn-primary" id="btn-find-partner" ${state.age < 18 || state.family.spouse ? 'disabled' : ''}>Cari pasangan</button>
@@ -6641,6 +7039,10 @@
         const proInst = document.getElementById('btn-promote-inst');
         if (proInst) proInst.addEventListener('click', promoteInstitutionChief);
         mc.querySelectorAll('[data-camp]').forEach(b => b.addEventListener('click', () => startCampaignAction(b.dataset.camp)));
+        const pickMateBtn = document.getElementById('btn-pick-mate');
+        if (pickMateBtn) pickMateBtn.addEventListener('click', openRunningMateModal);
+        mc.querySelectorAll('[data-center]').forEach(b => b.addEventListener('click', () => doCenterRelationAction(b.dataset.center)));
+        mc.querySelectorAll('#btn-media-crisis').forEach(b => b.addEventListener('click', openMediaCrisisModal));
         const finCamp = document.getElementById('btn-finish-camp');
         if (finCamp) finCamp.addEventListener('click', finishActiveCampaign);
         const adoptBtn = document.getElementById('btn-adopt-child');
