@@ -2270,7 +2270,12 @@
       const UNIFORM_RANKS_NON = ['Bripda / Prada', 'Briptu / Pratu', 'Brigadir / Serka', 'Aiptu / Peltu', 'Ipda / Letda'];
       const JAKSA_RANKS = ['Jaksa Pratama', 'Jaksa Muda', 'Jaksa Madya', 'Kepala Kejari', 'Kepala Kejati', 'Jaksa Agung'];
 
+      function isEduActive() {
+        return !!(state.edu && ((Number(state.edu.yearsLeft) || 0) > 0 || (state.edu.current && !String(state.edu.current).includes('Lulus'))));
+      }
+
       function chooseSmaTrack(trackId) {
+        if (isEduActive()) return showToast('Selesaikan pendidikan yang sedang berjalan dulu.');
         const t = SMA_TRACKS.find(x => x.id === trackId);
         if (!t) return;
         if (state.stats.cerdas < t.minCerdas) return showToast(`Minimal Cerdas ${t.minCerdas} untuk ${t.name}.`);
@@ -2699,7 +2704,7 @@
           showToast(`Biaya kuliah butuh ${fmtRp(cost)}.`);
           return;
         }
-        if (state.edu.current && !state.edu.current.includes('Lulus')) {
+        if (isEduActive()) {
           showToast('Selesaikan pendidikan yang sedang berjalan dulu.');
           return;
         }
@@ -4248,14 +4253,14 @@
             const cur = state.edu.current;
             if (cur === 'SD') { state.edu.completed = 'SD'; state.edu.current = 'SMP'; state.edu.yearsLeft = 3; addLog('Lulus SD dan lanjut ke SMP.', 'good'); }
             else if (cur === 'SMP') { state.edu.completed = 'SMP'; state.edu.current = 'SMA'; state.edu.yearsLeft = 3; addLog('Lulus SMP dan lanjut ke SMA.', 'good'); }
-            else if (cur === 'SMA') { state.edu.completed = 'SMA'; state.edu.current = 'SMA (Lulus)'; addLog('Lulus SMA! Semua jabatan politik kini memenuhi syarat pendidikan.', 'good'); }
-            else if (cur.startsWith('S1')) { state.edu.completed = 'S1'; state.edu.current = cur + ' (Lulus)'; adjustStat('cerdas', 8); addLog(`Wisuda ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
-            else if (cur.startsWith('S2')) { state.edu.completed = 'S2'; state.edu.current = cur + ' (Lulus)'; adjustStat('cerdas', 10); adjustStat('karisma', 4); addLog(`Wisuda ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
-            else if (cur.startsWith('S3')) { state.edu.completed = 'S3'; state.edu.current = cur + ' (Lulus)'; adjustStat('cerdas', 12); adjustStat('karisma', 6); adjustStat('populer', 5); addLog(`Wisuda Doktor ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
-            else if (['SMA Negeri', 'SMA Swasta', 'SMK', 'Pesantren'].includes(cur)) { state.edu.completed = 'SMA'; state.edu.current = cur + ' (Lulus)'; addLog(`Lulus ${cur}! Semua jabatan politik kini memenuhi syarat pendidikan.`, 'good'); }
-            else if (cur === 'Kejar Paket A') { state.edu.completed = 'SD'; state.edu.current = 'Kejar Paket A (Lulus)'; addLog('Lulus Kejar Paket A (setara SD)!', 'good'); }
-            else if (cur === 'Kejar Paket B') { state.edu.completed = 'SMP'; state.edu.current = 'Kejar Paket B (Lulus)'; addLog('Lulus Kejar Paket B (setara SMP)!', 'good'); }
-            else if (cur === 'Kejar Paket C') { state.edu.completed = 'SMA'; state.edu.current = 'Kejar Paket C (Lulus)'; addLog('Lulus Kejar Paket C (setara SMA)! Kini memenuhi syarat kuliah S1 & jabatan politik.', 'good'); }
+            else if (cur === 'SMA') { state.edu.completed = 'SMA'; state.edu.current = 'SMA (Lulus)'; state.edu.yearsLeft = 0; addLog('Lulus SMA! Semua jabatan politik kini memenuhi syarat pendidikan.', 'good'); }
+            else if (cur.startsWith('S1')) { state.edu.completed = 'S1'; state.edu.current = cur + ' (Lulus)'; state.edu.yearsLeft = 0; adjustStat('cerdas', 8); addLog(`Wisuda ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
+            else if (cur.startsWith('S2')) { state.edu.completed = 'S2'; state.edu.current = cur + ' (Lulus)'; state.edu.yearsLeft = 0; adjustStat('cerdas', 10); adjustStat('karisma', 4); addLog(`Wisuda ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
+            else if (cur.startsWith('S3')) { state.edu.completed = 'S3'; state.edu.current = cur + ' (Lulus)'; state.edu.yearsLeft = 0; adjustStat('cerdas', 12); adjustStat('karisma', 6); adjustStat('populer', 5); addLog(`Wisuda Doktor ${cur} dengan IPK ${state.edu.ipk.toFixed(2)}!`, 'good'); }
+            else if (['SMA Negeri', 'SMA Swasta', 'SMK', 'Pesantren'].includes(cur)) { state.edu.completed = 'SMA'; state.edu.current = cur + ' (Lulus)'; state.edu.yearsLeft = 0; addLog(`Lulus ${cur}! Semua jabatan politik kini memenuhi syarat pendidikan.`, 'good'); }
+            else if (cur === 'Kejar Paket A') { state.edu.completed = 'SD'; state.edu.current = 'Kejar Paket A (Lulus)'; state.edu.yearsLeft = 0; addLog('Lulus Kejar Paket A (setara SD)!', 'good'); }
+            else if (cur === 'Kejar Paket B') { state.edu.completed = 'SMP'; state.edu.current = 'Kejar Paket B (Lulus)'; state.edu.yearsLeft = 0; addLog('Lulus Kejar Paket B (setara SMP)!', 'good'); }
+            else if (cur === 'Kejar Paket C') { state.edu.completed = 'SMA'; state.edu.current = 'Kejar Paket C (Lulus)'; state.edu.yearsLeft = 0; addLog('Lulus Kejar Paket C (setara SMA)! Kini memenuhi syarat kuliah S1 & jabatan politik.', 'good'); }
           }
         }
 
@@ -4822,7 +4827,7 @@
         let body = '';
 
         if (sub === 'pendidikan') {
-          const eduActive = !!(state.edu.current && !state.edu.current.includes('Lulus'));
+          const eduActive = isEduActive();
           const eduRankNow = EDU_RANK[state.edu.completed] || 0;
           const paketInfo = eduRankNow === 0
             ? { id: 'A', label: 'Kejar Paket A (Setara SD)', cost: 1000000 }
@@ -5725,7 +5730,7 @@
         mc.querySelectorAll('[data-psub]').forEach(b => b.addEventListener('click', () => { state.ui.politikSub = b.dataset.psub; sfx.click(); render(); }));
         mc.querySelectorAll('[data-hsub]').forEach(b => b.addEventListener('click', () => { state.ui.hartaSub = b.dataset.hsub; sfx.click(); render(); }));
         mc.querySelectorAll('[data-paket]').forEach(b => b.addEventListener('click', () => {
-          if (state.edu.current && !state.edu.current.includes('Lulus')) return showToast('Selesaikan pendidikan aktif dulu.');
+          if (isEduActive()) return showToast('Selesaikan pendidikan yang sedang berjalan dulu.');
           const id = b.dataset.paket;
           const cost = Number(b.dataset.paketCost);
           if (state.cash < cost) return showToast(`Biaya Kejar Paket ${id} butuh ${fmtRp(cost)}.`);
