@@ -1736,11 +1736,39 @@
       }
 
       const CABINET_POSTS = [
-        { id: 'ekonomi', name: 'Menteri Ekonomi' },
-        { id: 'hukum', name: 'Menteri Hukum & HAM' },
-        { id: 'kesehatan', name: 'Menteri Kesehatan' },
-        { id: 'pertahanan', name: 'Menteri Pertahanan' }
+        { id: 'ekonomi', name: 'Kemen. Ekonomi & Keuangan', type: 'kementerian', core: true },
+        { id: 'hukum', name: 'Kemen. Hukum & HAM', type: 'kementerian', core: true },
+        { id: 'kesehatan', name: 'Kemen. Kesehatan', type: 'kementerian', core: true },
+        { id: 'pertahanan', name: 'Kemen. Pertahanan', type: 'kementerian', core: true },
+        { id: 'pendidikan', name: 'Kemen. Pendidikan & Riset', type: 'kementerian', core: false },
+        { id: 'infra', name: 'Kemen. Infrastruktur & PU', type: 'kementerian', core: false },
+        { id: 'pangan', name: 'Kemen. Pertanian & Pangan', type: 'kementerian', core: false },
+        { id: 'digital', name: 'Kemen. Digital & Kominfo', type: 'kementerian', core: false },
+        { id: 'intel', name: 'Badan Intelijen Nasional', type: 'badan', core: false },
+        { id: 'gizi', name: 'Badan Gizi Nasional', type: 'badan', core: false },
+        { id: 'investasi', name: 'Badan Pengelola Investasi', type: 'badan', core: false },
+        { id: 'ekraf', name: 'Badan Ekonomi Kreatif', type: 'badan', core: false },
+        { id: 'siber', name: 'Badan Siber & Sandi Negara', type: 'badan', core: false }
       ];
+
+      const OFFICIAL_ARCHETYPES = [
+        { id: 'teknokrat', label: 'Teknokrat', desc: 'Ahli teknis · RUU +3%, Pertumbuhan +, bersih', dpr: -2, bill: 3, kpk: 0, app: 1, growth: 0.2, ipm: 0.2 },
+        { id: 'profesional', label: 'Profesional', desc: 'Eksekutor cepat · Pertumbuhan +, RUU +2%', dpr: 0, bill: 2, kpk: 0, app: 1, growth: 0.3, ipm: 0.1 },
+        { id: 'meritokrasi', label: 'Meritokrasi', desc: 'Terpilih karena prestasi · Integritas +, KPK -1', dpr: -1, bill: 3, kpk: -1, app: 2, growth: 0.2, ipm: 0.2 },
+        { id: 'integritas', label: 'Integritas Tinggi', desc: 'Tokoh antikorupsi · Kepuasan +, KPK -2', dpr: -2, bill: 1, kpk: -2, app: 3, growth: 0.0, ipm: 0.1 },
+        { id: 'koalisi', label: 'Usulan Partai', desc: 'Dukungan DPR +4%, namun risiko KPK +2/th', dpr: 4, bill: 0, kpk: 2, app: 0, growth: 0.0, ipm: 0.0 },
+        { id: 'populer', label: 'Tokoh Populer', desc: 'Disukai publik · Kepuasan +3, teknis terbatas', dpr: 1, bill: 0, kpk: 1, app: 3, growth: 0.0, ipm: 0.0 }
+      ];
+
+      function ensureCabinetState() {
+        if (!state.cabinet) {
+          state.cabinet = { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' };
+        }
+        if (!state.cabinetRoster) state.cabinetRoster = {};
+        if (!Array.isArray(state.activeMinistries)) {
+          state.activeMinistries = ['ekonomi', 'hukum', 'kesehatan', 'pertahanan'];
+        }
+      }
 
       const HOT_ISSUES = [
         { id: 'pangan', label: 'Harga Pangan', hint: 'Cocok: Bansos / UU Subsidi Energi', matchGov: ['bansos', 'infra'], matchBill: ['subsidi', 'dana_desa'] },
@@ -1758,75 +1786,110 @@
       ];
 
       function getCabinetStats() {
-        const cab = state.cabinet || { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' };
-        let tek = 0, koal = 0;
-        CABINET_POSTS.forEach(p => {
-          if (cab[p.id] === 'koalisi') koal += 1;
+        ensureCabinetState();
+        const cab = state.cabinet;
+        const active = state.activeMinistries;
+        let tek = 0, koal = 0, dprDelta = 0, kpkAnnual = 0, billBonus = 0, appBonus = 0, growthBonus = 0, ipmBonus = 0;
+        active.forEach(pid => {
+          const aid = cab[pid] || 'teknokrat';
+          const arch = OFFICIAL_ARCHETYPES.find(x => x.id === aid) || OFFICIAL_ARCHETYPES[0];
+          if (aid === 'koalisi') koal += 1;
           else tek += 1;
+          dprDelta += arch.dpr;
+          kpkAnnual += arch.kpk;
+          billBonus += arch.bill;
+          appBonus += arch.app;
+          growthBonus += arch.growth;
+          ipmBonus += arch.ipm;
         });
-        return { tek, koal, dprDelta: koal * 4 - tek * 3, kpkAnnual: Math.max(0, koal - 1) * 2, billBonus: tek * 3 };
+        return {
+          tek, koal, activeCount: active.length,
+          dprDelta, kpkAnnual: Math.max(0, kpkAnnual), billBonus: Math.min(25, billBonus),
+          appBonus, growthBonus: +growthBonus.toFixed(1), ipmBonus: +ipmBonus.toFixed(1)
+        };
+      }
+
+      function pickCabinetOfficial(postId) {
+        ensureCabinetState();
+        const post = CABINET_POSTS.find(p => p.id === postId);
+        if (!post) return;
+        const choices = OFFICIAL_ARCHETYPES.map(a => {
+          const g = Math.random() < 0.65 ? 'L' : 'P';
+          const nm = `${pick(g === 'L' ? MALE_NAMES : FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+          return {
+            label: `${nm} (${a.label})`,
+            sub: a.desc,
+            onClick: () => {
+              state.cabinet[postId] = a.id;
+              state.cabinetRoster[postId] = { name: nm, arch: a.id };
+              addLog(`Melantik ${nm} (${a.label}) memimpin ${post.name}.`, 'good');
+              sfx.good(); showToast(`${nm} dilantik (0 waktu)!`);
+              saveGame(); render();
+              setTimeout(() => openCabinetModal(), 60);
+            }
+          };
+        });
+        choices.push({ label: 'Kembali ke Kabinet', onClick: () => openCabinetModal() });
+        openModal(
+          `Pilih Pejabat: ${post.name}`,
+          `Pilih kandidat berdasarkan profil (tidak mengurangi waktu politik):`,
+          choices
+        );
+      }
+
+      function toggleCabinetPost(postId) {
+        ensureCabinetState();
+        const post = CABINET_POSTS.find(p => p.id === postId);
+        if (!post) return;
+        const idx = state.activeMinistries.indexOf(postId);
+        if (idx >= 0) {
+          if (post.core) return showToast('Kementerian inti wajib tetap aktif.');
+          state.activeMinistries.splice(idx, 1);
+          showToast(`${post.name} dibubarkan (0 waktu).`);
+        } else {
+          state.activeMinistries.push(postId);
+          if (!state.cabinet[postId]) state.cabinet[postId] = 'teknokrat';
+          showToast(`${post.name} resmi dibentuk (0 waktu)!`);
+        }
+        sfx.click(); saveGame(); render();
+        setTimeout(() => openCabinetModal(), 60);
       }
 
       function openCabinetModal() {
         if (!state.office || state.office.id !== 'presiden') return showToast('Formatur kabinet khusus Presiden RI.');
-        state.cabinet = state.cabinet || { ekonomi: 'teknokrat', hukum: 'teknokrat', kesehatan: 'koalisi', pertahanan: 'koalisi' };
+        ensureCabinetState();
         const st = getCabinetStats();
-        const body = `
-          <p style="margin-top:0">Atur tiap kursi antara <strong>Teknokrat Bersih</strong> (+kualitas RUU, +Kepuasan, koalisi DPR -3%) atau <strong>Jatah Koalisi</strong> (+kursi DPR +4%, risiko KPK naik bila terlalu banyak).</p>
-          <p style="font-size:0.8rem;color:var(--text)"><strong>Saat ini:</strong> ${st.tek} Teknokrat · ${st.koal} Koalisi · Dampak DPR ${st.dprDelta >= 0 ? '+' : ''}${st.dprDelta}% · Kualitas RUU +${st.billBonus}%</p>
-        `;
-        const choices = CABINET_POSTS.map(p => {
-          const cur = state.cabinet[p.id] || 'teknokrat';
-          const next = cur === 'teknokrat' ? 'koalisi' : 'teknokrat';
-          return {
-            label: `${p.name}: ${cur === 'teknokrat' ? 'Teknokrat Bersih' : 'Partai Koalisi'}`,
-            sub: `Ketuk untuk ubah ke ${next === 'teknokrat' ? 'Teknokrat Bersih' : 'Partai Koalisi'}`,
-            onClick: () => {
-              state.cabinet[p.id] = next;
-              if (next === 'teknokrat') { state.office.approval = clamp(state.office.approval + 2); }
-              else { state.kpkRisk = clamp(state.kpkRisk + 2); }
-              addLog(`Mengubah ${p.name} menjadi ${next === 'teknokrat' ? 'Teknokrat Bersih' : 'perwakilan Partai Koalisi'}.`);
-              sfx.click();
-              openCabinetModal();
-            }
-          };
-        });
-        choices.push({ label: 'Selesai & Simpan Kabinet' });
-        openModal('Formatur Kabinet Presiden', body, choices);
-      }
-
-      function safariProvince(provCode) {
-        if (!state.party) return showToast('Gabung atau dirikan partai dulu untuk safari politik.');
-        if (state.inJailYears > 0) return showToast('Tidak bisa safari saat dipenjara.');
-        const cost = 100000000;
-        if (state.cash < cost) return showToast('Biaya safari politik butuh Rp 100 jt.');
-        if (!spendPolTime(1)) return;
-        state.cash -= cost;
-        const pObj = PROVINCES.find(p => p.code === provCode) || PROVINCES[13];
-        const d = state.provMap[pObj.code];
-        const myId = state.party.id;
-        const gain = rand(4, 8) + (state.traitId === 'Supel' ? 2 : 0);
-        d.shares[myId] = +(Number(d.shares[myId] || 3) + gain).toFixed(2);
-        let topId = d.topId, topPct = d.topPct;
-        Object.keys(d.shares).forEach(k => {
-          if (d.shares[k] > topPct) { topPct = d.shares[k]; topId = k; }
-        });
-        const flipped = topId === myId && d.topId !== myId;
-        d.topId = topId;
-        d.topPct = topPct;
-        adjustStat('populer', 3);
-        state.network += 2;
-        if (flipped) {
-          addLog(`SAFARI BERHASIL! ${state.party.name} kini menguasai ${pObj.name} (${fmtPct(topPct)}%) dan mengubah warna peta!`, 'good');
-          sfx.good();
-          showToast(`${pObj.name} kini warna ${state.party.id}!`);
-        } else {
-          addLog(`Safari politik di ${pObj.name}: dukungan ${myId} naik +${fmtPct(gain)}% (total ${fmtPct(d.shares[myId])}%).`, 'good');
-          sfx.click();
-          showToast(`Dukungan ${myId} di ${pObj.name} +${gain}%.`);
-        }
-        render();
-        saveGame();
+        const choices = [
+          ...CABINET_POSTS.map(post => {
+            const isOn = state.activeMinistries.includes(post.id);
+            const roster = state.cabinetRoster[post.id];
+            const archId = state.cabinet[post.id] || 'teknokrat';
+            const arch = OFFICIAL_ARCHETYPES.find(a => a.id === archId) || OFFICIAL_ARCHETYPES[0];
+            const tag = post.type === 'badan' ? 'Badan' : (post.core ? 'Inti' : 'Kementerian');
+            return {
+              label: isOn ? `✅ ${post.name} [${tag}]` : `➕ Bentuk ${post.name} [${tag}]`,
+              sub: isOn ? `Pejabat: ${roster ? roster.name : 'Plt.'} (${arch.label}) — klik untuk pilih/ganti pejabat` : 'Belum dibentuk — klik untuk membentuk (0 waktu)',
+              onClick: () => {
+                if (!isOn) { toggleCabinetPost(post.id); return; }
+                openModal(
+                  post.name,
+                  `Status aktif · Pejabat saat ini: <strong>${roster ? roster.name : 'Plt.'}</strong> (${arch.label}).`,
+                  [
+                    { label: 'Pilih / Ganti Pejabat (6 Profil)', sub: 'Teknokrat, Profesional, Meritokrasi, Integritas, Usulan Partai, Populer', onClick: () => pickCabinetOfficial(post.id) },
+                    ...(post.core ? [] : [{ label: `Bubarkan ${post.name}`, sub: 'Hapus dari struktur kabinet (0 waktu)', onClick: () => toggleCabinetPost(post.id) }]),
+                    { label: 'Kembali', onClick: () => openCabinetModal() }
+                  ]
+                );
+              }
+            };
+          }),
+          { label: 'Selesai & Simpan Kabinet' }
+        ];
+        openModal(
+          `Bentuk Kabinet & Badan (${st.activeCount} Aktif · 0 Waktu)`,
+          `Atur kementerian/badan negara & pilih profil pejabatnya tanpa mengurangi waktu.<br>Dampak saat ini: <strong>Koalisi DPR ${st.dprDelta >= 0 ? '+' : ''}${st.dprDelta}%</strong> · <strong>RUU +${st.billBonus}%</strong> · <strong>Risiko KPK +${st.kpkAnnual}%/th</strong> · <strong>Pertumbuhan +${st.growthBonus}%</strong> · <strong>IPM +${st.ipmBonus}</strong>.`,
+          choices
+        );
       }
 
       function attendSummit(kind) {
@@ -3510,7 +3573,18 @@
         adjustStat('bahagia', 12);
         addLog(`MENANG PEMILU ${state.year}! Resmi terpilih menjadi ${off.title} (${detailText}).`, 'good');
         sfx.good();
-        openModal('Menang Pemilu!', `Selamat! Kamu memenangkan <strong>${off.title}</strong> (${detailText}). Kini kamu memiliki <strong>5 slot waktu per tahun</strong> selama menjabat!`, [{ label: 'Siap mengabdi' }]);
+        if (off.id === 'presiden') {
+          openModal(
+            'Menang Pilpres! Bentuk Kabinet',
+            `Selamat Presiden RI! Kamu memenangkan <strong>${off.title}</strong> (${detailText}). Saatnya membentuk <strong>kementerian, badan negara, dan memilih pejabat</strong> (Teknokrat, Profesional, Meritokrasi, Integritas, Usulan Partai, atau Tokoh Populer) tanpa mengurangi waktu!`,
+            [
+              { label: 'Bentuk Kabinet & Badan Sekarang (0 Waktu)', onClick: () => openCabinetModal() },
+              { label: 'Atur Nanti di Tab Jabatan' }
+            ]
+          );
+        } else {
+          openModal('Menang Pemilu!', `Selamat! Kamu memenangkan <strong>${off.title}</strong> (${detailText}). Kini kamu memiliki <strong>5 slot waktu politik per tahun</strong> selama menjabat!`, [{ label: 'Siap mengabdi' }]);
+        }
       }
 
       function loseOffice(off, detailText) {
