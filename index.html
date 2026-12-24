@@ -4112,9 +4112,26 @@
           resolveFullElectionYear(finishedYear);
         }
 
-        // Natural health decay
-        if (state.age >= 50) adjustStat('sehat', -rand(2, 4));
-        if (state.age >= 70) adjustStat('sehat', -rand(3, 6));
+        // Natural annual stat decay (balanced & realistic)
+        if (state.age >= 70) adjustStat('sehat', -rand(6, 9));
+        else if (state.age >= 50) adjustStat('sehat', -rand(3, 5));
+        else if (state.age >= 40) adjustStat('sehat', -rand(2, 3));
+        else if (state.age >= 18) adjustStat('sehat', -rand(1, 2));
+        if (state.office) adjustStat('sehat', -1);
+
+        if (state.age >= 18) {
+          let happyDrop = rand(2, 3);
+          if (state.job || state.office) happyDrop += 1;
+          if (state.family && state.family.spouse && (state.family.spouse.harmony || 50) >= 80) happyDrop = Math.max(1, happyDrop - 1);
+          adjustStat('bahagia', -happyDrop);
+        }
+
+        if (state.stats.populer > 25) {
+          adjustStat('populer', state.office ? -1 : -rand(2, 4));
+        }
+
+        if (state.age >= 60) adjustStat('cerdas', -1);
+        if (state.age >= 55) adjustStat('karisma', -1);
 
         // KPK OTT check
         const kpkMode = getConst().kpkStatus;
