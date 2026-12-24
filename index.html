@@ -188,28 +188,34 @@
     /* Main Game Shell */
     #game-shell {
       display: none;
+      flex-direction: column;
       max-width: 560px;
       margin: 0 auto;
-      min-height: 100vh;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
       background: var(--bg-page);
       position: relative;
       box-shadow: 0 0 40px rgba(0, 0, 0, 0.4);
-      padding-bottom: 144px;
+    }
+
+    .top-dock {
+      flex-shrink: 0;
+      z-index: 30;
+      background: var(--nav-bg);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
     }
 
     /* Top HUD */
     .top-hud {
-      position: sticky;
-      top: 0;
-      z-index: 30;
       background: var(--nav-bg);
       color: var(--nav-text);
-      padding: 10px 12px;
+      padding: 10px 12px 6px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
     }
     .hud-char-pill {
       display: flex;
@@ -283,7 +289,11 @@
 
     /* Main Content Area */
     .main-content {
-      padding: 14px 12px 18px;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 12px 24px;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -659,19 +669,16 @@
     .log-item.good { border-left-color: var(--good); }
     .log-year { font-weight: 700; color: var(--text); }
 
-    /* Floating Stat Bar + Bottom Nav */
+    /* Pinned Bottom Nav */
     .bottom-dock {
-      position: fixed;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
+      flex-shrink: 0;
+      position: relative;
       width: 100%;
-      max-width: 560px;
       z-index: 40;
-      pointer-events: none;
+      background: var(--nav-bg);
     }
     .stat-bar-wrap {
-      padding: 0 8px 6px;
+      padding: 0 10px 8px;
       pointer-events: auto;
     }
     .stat-bar {
@@ -1062,30 +1069,32 @@
 
   <!-- MAIN GAME SHELL -->
   <div id="game-shell">
-    <header class="top-hud">
-      <div class="hud-char-pill">
-        <div class="hud-avatar" id="hud-avatar"></div>
-        <div class="hud-char-meta">
-          <div class="hud-name" id="hud-name">Rahmat Santoso</div>
-          <div class="hud-age" id="hud-age">0 th, Balita</div>
+    <div class="top-dock">
+      <header class="top-hud">
+        <div class="hud-char-pill">
+          <div class="hud-avatar" id="hud-avatar"></div>
+          <div class="hud-char-meta">
+            <div class="hud-name" id="hud-name">Rahmat Santoso</div>
+            <div class="hud-age" id="hud-age">0 th, Balita</div>
+          </div>
         </div>
-      </div>
-      <div class="hud-right">
-        <button type="button" id="btn-audio" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
-        <button type="button" id="btn-menu" class="hud-icon-btn" title="Menu" aria-label="Menu">⚙️</button>
-        <div class="hud-finance-pill">
-          <div class="hud-money" id="hud-money">Rp 0</div>
-          <div class="hud-year" id="hud-year">Tahun 2026</div>
+        <div class="hud-right">
+          <button type="button" id="btn-audio" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
+          <button type="button" id="btn-menu" class="hud-icon-btn" title="Menu" aria-label="Menu">⚙️</button>
+          <div class="hud-finance-pill">
+            <div class="hud-money" id="hud-money">Rp 0</div>
+            <div class="hud-year" id="hud-year">Tahun 2026</div>
+          </div>
         </div>
+      </header>
+      <div class="stat-bar-wrap">
+        <div class="stat-bar" id="stat-bar"></div>
       </div>
-    </header>
+    </div>
 
     <main class="main-content" id="main-content"></main>
 
     <div class="bottom-dock">
-      <div class="stat-bar-wrap">
-        <div class="stat-bar" id="stat-bar"></div>
-      </div>
       <nav class="bottom-nav" aria-label="Navigasi utama">
         <button type="button" class="nav-btn active" data-tab="hidup">
           <span class="ico">🧑</span><span>Hidup</span>
@@ -3616,7 +3625,7 @@
           if (state.party.loyalty == null) state.party.loyalty = 50;
           if (state.party.faction == null) state.party.faction = 0;
         }
-        if (state.office) {
+        if (state.institution) {
             state.institution.years += 1;
             income += state.institution.salaryMo * 12;
           }
@@ -3801,6 +3810,7 @@
             ]
           },
           {
+            requireParty: true,
             title: 'Konflik Internal Partai',
             body: 'Salah satu faksi senior menudingmu terlalu ambisius dan jarang berkoordinasi.',
             choices: [
@@ -3849,7 +3859,9 @@
             ]
           }
         ];
-        const ev = pick(events);
+        const pool = events.filter(e => !e.requireParty || !!state.party);
+        if (pool.length === 0) return;
+        const ev = pick(pool);
         openModal(ev.title, ev.body, ev.choices);
       }
 
@@ -4245,7 +4257,10 @@
           const selProv = PROVINCES.find(p => p.code === state.selectedProv) || PROVINCES[13];
           const selData = state.provMap[selProv.code];
           const myP = state.party ? getPartyById(state.party.id) : null;
-          const myShareNat = myP ? Number(myP.share || 10) : 12;
+          const allParties = state.customParty ? [state.customParty, ...PARTIES] : PARTIES;
+          const totalPartiesShare = allParties.reduce((acc, pt) => acc + Number(pt.share || 0), 0);
+          const myShareNat = myP ? Number(myP.share || 0) : 0;
+          const myShareOfTotal = (myP && totalPartiesShare > 0) ? (myShareNat / totalPartiesShare) * 100 : 0;
           const dotsHtml = Array.from({ length: state.timeMax || 5 }, (_, i) => `<span class="time-dot ${i < state.timeLeft ? 'filled' : ''}"></span>`).join('');
           const coalitionList = (state.coalitionIds || []);
           const isKetum = state.party && state.party.rankIdx >= 5;
@@ -4254,20 +4269,37 @@
           const faction = state.party ? (state.party.faction != null ? state.party.faction : 0) : 0;
           const pYears = state.party ? (state.party.years || 0) : 0;
 
-          // Compute relative strength per province when in a party
+          // Ensure every party (including custom) has deterministic per-province share
+          if (myP) {
+            PROVINCES.forEach((p, idx) => {
+              const d = state.provMap[p.code];
+              if (d && d.shares[myP.id] == null) {
+                const offset = (((idx * 7 + p.code.charCodeAt(0) + p.code.charCodeAt(1)) % 9) - 4) * 0.6;
+                d.shares[myP.id] = Math.max(0.5, +((myShareNat || 4) + offset).toFixed(2));
+              }
+            });
+          }
+
+          // Compute exact strength & winner per province directly from map shares
           const provStats = PROVINCES.map(p => {
             const d = state.provMap[p.code];
-            const val = myP ? Number(Number(d.shares[myP.id] != null ? d.shares[myP.id] : (myShareNat * 0.85)).toFixed(2)) : Number(Number(d.topPct).toFixed(2));
-            const tier = getPartyTierColor(val, myShareNat);
+            let topId = d.topId, topPct = -1;
+            Object.keys(d.shares).forEach(pid => {
+              const v = Number(d.shares[pid] || 0);
+              if (v > topPct) { topPct = v; topId = pid; }
+            });
+            d.topId = topId;
+            d.topPct = Number(topPct.toFixed(2));
+            const val = myP ? Number(Number(d.shares[myP.id] || 0).toFixed(2)) : d.topPct;
+            const tier = getPartyTierColor(val, myShareNat || 12);
             const trend = ((p.code.charCodeAt(0) + p.code.charCodeAt(1) + state.year) % 3 === 0) ? 1 : -1;
             const seats = Math.max(3, (p.code === 'JB' ? 104 : p.code === 'JT' ? 78 : p.code === 'JI' ? 87 : p.code === 'JK' ? 21 : p.code === 'SS' ? 17 : 8));
             const estSeats = Math.max(0, Math.round((val / 100) * seats));
             return { p, val, tier, trend, seats, estSeats, topId: d.topId, topPct: d.topPct };
           });
           const selStat = provStats.find(x => x.p.code === selProv.code) || provStats[0];
-          const top3 = [...provStats].sort((a, b) => b.val - a.val).slice(0, 3);
-          const bot3 = [...provStats].sort((a, b) => a.val - b.val).slice(0, 3);
-          const allParties = state.customParty ? [state.customParty, ...PARTIES] : PARTIES;
+          const top3 = [...provStats].sort((a, b) => b.val - a.val || b.topPct - a.topPct).slice(0, 3);
+          const bot3 = [...provStats].sort((a, b) => a.val - b.val || a.topPct - b.topPct).slice(0, 3);
 
           body = `
             <div class="card-header" style="padding:2px 4px;margin-bottom:0">
@@ -4400,7 +4432,7 @@
               <div style="background:var(--bg-subtle);border-radius:12px;padding:10px 12px;margin-top:8px">
                 <div style="font-size:0.84rem;font-weight:800">${selProv.name}: ${getPartyById(selData.topId).name} (${fmtPct(selData.topPct)}%)</div>
                 <div style="font-size:0.74rem;color:var(--text-muted);margin-top:2px">
-                  ${myP ? `${myP.id} ${fmtPct(selStat.val)}% (nasional ${fmtPct(myShareNat)}%), perkiraan ${selStat.estSeats} dari ${selStat.seats} kursi DPR dapil ini.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${fmtPct(selData.topPct)}%).`}
+                  ${myP ? `${myP.id} <strong>${fmtPct(selStat.val)}%</strong> di provinsi ini · Nasional <strong>${fmtPct(myShareNat)}%</strong> (${fmtPct(myShareOfTotal)}% dari total semua partai) · Perkiraan ${selStat.estSeats}/${selStat.seats} kursi DPR.` : `Partai terkuat: ${getPartyById(selData.topId).name} (${fmtPct(selData.topPct)}%).`}
                   ${selProv.code === state.provCode ? ' Kampung halamanmu.' : ''}
                 </div>
                 <div style="margin-top:8px;display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap">
@@ -4418,15 +4450,15 @@
 
             ${myP ? `
               <div class="card">
-                <div class="card-header"><div><h3 class="card-title">Basis terkuat</h3><p class="card-subtitle">Di sini partaimu paling mudah meraih kursi.</p></div></div>
+                <div class="card-header"><div><h3 class="card-title">Basis terkuat (${myP.id})</h3><p class="card-subtitle">Dukungan nasional ${fmtPct(myShareNat)}% (${fmtPct(myShareOfTotal)}% dari total suara partai).</p></div></div>
                 <div class="item-list">
-                  ${top3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${fmtPct(s.val)}%</strong></div>`).join('')}
+                  ${top3.map(s => `<div class="action-row" style="cursor:pointer" data-prov="${s.p.code}"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats}/${s.seats} kursi DPR · Peta: ${getPartyById(s.topId).id} (${fmtPct(s.topPct)}%)</div></div><strong>${fmtPct(s.val)}%</strong></div>`).join('')}
                 </div>
               </div>
               <div class="card">
-                <div class="card-header"><div><h3 class="card-title">Paling lemah</h3><p class="card-subtitle">Butuh kerja ekstra: tokoh populer, jaringan, dan kampanye.</p></div></div>
+                <div class="card-header"><div><h3 class="card-title">Paling lemah (${myP.id})</h3><p class="card-subtitle">Butuh kerja ekstra: tokoh populer, jaringan, dan Safari Politik.</p></div></div>
                 <div class="item-list">
-                  ${bot3.map(s => `<div class="action-row"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats} kursi DPR dari ${s.seats}</div></div><strong>${fmtPct(s.val)}%</strong></div>`).join('')}
+                  ${bot3.map(s => `<div class="action-row" style="cursor:pointer" data-prov="${s.p.code}"><div class="action-row-main"><div class="action-row-title">${s.p.name}</div><div class="action-row-desc">${s.estSeats}/${s.seats} kursi DPR · Peta: ${getPartyById(s.topId).id} (${fmtPct(s.topPct)}%)</div></div><strong>${fmtPct(s.val)}%</strong></div>`).join('')}
                 </div>
               </div>
             ` : ''}
@@ -4917,7 +4949,7 @@
         const priBtn = document.getElementById('btn-priority-proj');
         if (priBtn) priBtn.addEventListener('click', openPriorityProjectModal);
         const jumpMap = document.getElementById('btn-jump-map');
-        if (jumpMap) jumpMap.addEventListener('click', () => { state.ui.politikSub = 'partai'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        if (jumpMap) jumpMap.addEventListener('click', () => { state.ui.politikSub = 'partai'; render(); const mcEl = document.getElementById('main-content'); if (mcEl) mcEl.scrollTo({ top: 0, behavior: 'smooth' }); });
         const retBtn = document.getElementById('btn-retire-heir');
         if (retBtn) retBtn.addEventListener('click', retireToHeirNow);
         mc.querySelectorAll('[data-sma]').forEach(b => b.addEventListener('click', () => chooseSmaTrack(b.dataset.sma)));
@@ -4996,7 +5028,7 @@
 
       function showGame() {
         document.getElementById('splash-screen').style.display = 'none';
-        document.getElementById('game-shell').style.display = 'block';
+        document.getElementById('game-shell').style.display = 'flex';
         render();
       }
 
@@ -5046,7 +5078,7 @@
             state.ui.tab = btn.dataset.tab;
             sfx.click();
             render();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            const mcEl = document.getElementById('main-content'); if (mcEl) mcEl.scrollTo({ top: 0, behavior: 'smooth' });
           });
         });
 
