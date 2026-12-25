@@ -1291,6 +1291,10 @@
 
       <button type="button" id="btn-start-game" class="btn-gold-lg">Lahir ke dunia</button>
       <button type="button" id="btn-continue-game" class="btn-ghost-light hidden">Lanjutkan permainan tersimpan</button>
+      <div style="display:flex;gap:8px;margin-top:8px;justify-content:center">
+        <button type="button" id="btn-splash-slots" class="btn-ghost-light" style="flex:1;margin-top:0;font-size:0.78rem;padding:8px 10px">Slot Save (5)</button>
+        <button type="button" id="btn-splash-import" class="btn-ghost-light" style="flex:1;margin-top:0;font-size:0.78rem;padding:8px 10px">Impor .json</button>
+      </div>
 
       <p class="splash-note">Partai, tokoh, dan kejadian di dalam permainan ini bersifat fiktif. Tersimpan otomatis di perangkatmu secara offline.</p>
     </div>
@@ -1443,7 +1447,7 @@ const PERSONAL_ACTIONS = [
 const JOBS = [
   { id: 'ojol', title: 'Pengemudi ojek online', edu: 'SMA', minAge: 18, salaryMo: 4200000, netral: false, statNote: '+Jaringan tipis, fleksibel' },
   { id: 'admin', title: 'Staf administrasi', edu: 'SMA', minAge: 18, salaryMo: 5500000, netral: false, statNote: 'Stabil, cocok sambil kuliah' },
-  { id: 'pns', title: 'Aparatur Sipil Negara (PNS)', edu: 'S1', minAge: 21, salaryMo: 8500000, netral: true, statNote: 'Wajib netral (non-partai), 1x seleksi/th' },
+  { id: 'pns', title: 'Aparatur Sipil Negara (CPNS)', edu: 'SMA', minAge: 18, salaryMo: 3800000, netral: true, statNote: 'Wajib netral · SMA: Gol. II/a, S1+: Gol. III/a+ · 1x/th' },
   { id: 'guru', title: 'Guru', edu: 'S1', minAge: 21, salaryMo: 6500000, netral: false, statNote: '+Integritas tiap tahun' },
   { id: 'advokat', title: 'Advokat', edu: 'S1', minAge: 22, salaryMo: 14000000, netral: false, statNote: '+Karisma & jaringan hukum' },
   { id: 'jurnalis', title: 'Jurnalis', edu: 'S1', minAge: 21, salaryMo: 9000000, netral: false, statNote: '+Populer tiap tahun' },
@@ -1827,19 +1831,148 @@ function getAvatarSvg(age, gender, hasOffice, inJail) {
 }
 
 
-// ---------- SAVE / LOAD ----------
-function saveGame() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { if (typeof showToast === 'function') showToast('Gagal menyimpan progres (penyimpanan penuh/diblokir).'); }
-}
-function loadSavedGame() {
+// ---------- SAVE / LOAD (5 SLOTS + AUTO-SAVE + JSON) ----------
+const SAVE_SLOT_COUNT = 5;
+const ACTIVE_SLOT_KEY = 'mandate_politik_active_slot';
+function getActiveSlot() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const v = Number(localStorage.getItem(ACTIVE_SLOT_KEY) || 1);
+    return (v >= 1 && v <= SAVE_SLOT_COUNT) ? v : 1;
+  } catch (e) { return 1; }
+}
+function setActiveSlot(slot) {
+  const s = (slot >= 1 && slot <= SAVE_SLOT_COUNT) ? slot : 1;
+  try { localStorage.setItem(ACTIVE_SLOT_KEY, String(s)); } catch (e) {}
+}
+function getSlotKey(slot) {
+  return slot === 1 ? SAVE_KEY : `mandate_politik_slot_${slot}`;
+}
+function saveGame(targetSlot) {
+  const slot = (targetSlot >= 1 && targetSlot <= SAVE_SLOT_COUNT) ? targetSlot : getActiveSlot();
+  try {
+    localStorage.setItem(getSlotKey(slot), JSON.stringify(state));
+    if (targetSlot) setActiveSlot(slot);
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Gagal menyimpan progres (penyimpanan penuh/diblokir).');
+  }
+}
+function loadSavedGame(targetSlot) {
+  const slot = (targetSlot >= 1 && targetSlot <= SAVE_SLOT_COUNT) ? targetSlot : getActiveSlot();
+  try {
+    const raw = localStorage.getItem(getSlotKey(slot));
     if (!raw) return null;
     return JSON.parse(raw);
   } catch (e) { return null; }
 }
-function clearSavedGame() {
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+function clearSavedGame(targetSlot) {
+  const slot = (targetSlot >= 1 && targetSlot <= SAVE_SLOT_COUNT) ? targetSlot : getActiveSlot();
+  try { localStorage.removeItem(getSlotKey(slot)); } catch (e) {}
+}
+function getSaveSlotMeta(slot) {
+  const s = loadSavedGame(slot);
+  if (!s) return null;
+  const name = `${s.firstName || ''} ${s.lastName || ''}`.trim() || 'Tanpa Nama';
+  const career = (typeof getCareerSummaryLabel === 'function') ? getCareerSummaryLabel(s) : '-';
+  return { name, age: s.age || 0, year: s.year || 2025, cash: s.cash || 0, career };
+}
+function exportSaveJson() {
+  if (!state) return showToast('Belum ada permainan aktif untuk diekspor.');
+  try {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = `${state.firstName || 'karakter'}-${state.lastName || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    a.href = url;
+    a.download = `istana-save-${safeName || 'game'}-${state.year || 2025}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+    showToast('File save JSON berhasil diunduh.');
+  } catch (e) {
+    showToast('Gagal mengekspor save JSON.');
+  }
+}
+function importSaveJson() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json,application/json';
+  inp.addEventListener('change', () => {
+    const file = inp.files && inp.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        if (!parsed || typeof parsed !== 'object' || !parsed.firstName || !parsed.stats || typeof parsed.age !== 'number') {
+          return showToast('Format file JSON tidak valid untuk game ini.');
+        }
+        state = parsed;
+        saveGame();
+        showGame();
+        showToast(`Save ${state.firstName} ${state.lastName || ''} berhasil dimuat ke Slot ${getActiveSlot()}!`);
+      } catch (e) {
+        showToast('Gagal membaca file save JSON.');
+      }
+    };
+    reader.readAsText(file);
+  });
+  inp.click();
+}
+function openSaveSlotsModal() {
+  const active = getActiveSlot();
+  const choices = [];
+  for (let i = 1; i <= SAVE_SLOT_COUNT; i++) {
+    const meta = getSaveSlotMeta(i);
+    const badge = i === active ? ' [Aktif]' : '';
+    const desc = meta
+      ? `${meta.name} · ${meta.age} th (${meta.year}) · ${meta.career} · ${fmtRp(meta.cash)}`
+      : 'Kosong';
+    choices.push({
+      label: `Slot ${i}${badge}`,
+      sub: desc,
+      onClick: () => {
+        const slotActions = [];
+        if (state) {
+          slotActions.push({
+            label: `Simpan ke Slot ${i}`,
+            sub: meta ? 'Timpa data lama di slot ini & jadikan slot aktif' : 'Simpan progres saat ini & jadikan slot aktif',
+            onClick: () => {
+              saveGame(i);
+              showToast(`Tersimpan ke Slot ${i} (aktif untuk simpan otomatis).`);
+            }
+          });
+        }
+        if (meta) {
+          slotActions.push({
+            label: `Muat Slot ${i}`,
+            sub: `Lanjutkan ${meta.name} (${meta.age} th)`,
+            onClick: () => {
+              const loaded = loadSavedGame(i);
+              if (loaded) {
+                setActiveSlot(i);
+                state = loaded;
+                showGame();
+                showToast(`Slot ${i} dimuat (${meta.name}).`);
+              }
+            }
+          });
+          slotActions.push({
+            label: `Hapus Slot ${i}`,
+            sub: 'Hapus data di slot ini saja',
+            onClick: () => {
+              clearSavedGame(i);
+              showToast(`Slot ${i} dihapus.`);
+              openSaveSlotsModal();
+            }
+          });
+        }
+        slotActions.push({ label: 'Kembali', onClick: openSaveSlotsModal });
+        openModal(`Kelola Slot ${i}${badge}`, desc, slotActions);
+      }
+    });
+  }
+  choices.push({ label: 'Tutup' });
+  openModal('Slot Simpan (5 Slot)', `Simpan otomatis aktif di <strong>Slot ${active}</strong>. Pilih slot untuk menyimpan, memuat, atau menghapus:`, choices);
 }
 function getCareerSummaryLabel(s) {
   if (s.office && s.office.title) return s.office.title;
@@ -1936,9 +2069,12 @@ function openMenuModal() {
     </div>
   `;
   openModal('Menu & Pengaturan', prefHtml, [
-    { label: 'Simpan sekarang', onClick: () => { saveGame(); showToast('Permainan tersimpan.'); } },
+    { label: `Simpan sekarang (Slot ${getActiveSlot()})`, sub: 'Simpan otomatis tetap berjalan tiap aksi & tahun', onClick: () => { saveGame(); showToast(`Permainan tersimpan di Slot ${getActiveSlot()}.`); } },
+    { label: 'Kelola 5 Slot Save', sub: 'Simpan, muat, pindah, atau hapus slot 1 sampai 5', onClick: () => { openSaveSlotsModal(); } },
+    { label: 'Ekspor Save (.json)', sub: 'Unduh cadangan data save saat ini ke file JSON', onClick: () => { exportSaveJson(); } },
+    { label: 'Impor Save (.json)', sub: 'Muat file JSON ke slot aktif tanpa mematikan auto-save', onClick: () => { importSaveJson(); } },
     { label: 'Bagikan kartu karier', sub: 'Kirim ringkasan karier lewat menu bagikan atau clipboard', onClick: () => { shareCareerCard(); } },
-    { label: 'Mulai permainan baru', sub: 'Hapus progres saat ini dan kembali ke layar pembuka', onClick: () => { clearSavedGame(); showSplash(); } },
+    { label: `Mulai permainan baru (Slot ${getActiveSlot()})`, sub: 'Hapus progres slot aktif saja dan kembali ke layar pembuka', onClick: () => { clearSavedGame(); showSplash(); } },
     { label: 'Tutup' }
   ]);
   const panel = document.getElementById('pref-panel');
@@ -3234,13 +3370,27 @@ function applyJob(jobId) {
   if (job.id === 'pns') state.cpnsTriedThisYear = true;
   const chance = job.id === 'pns' ? Math.min(85, 35 + state.stats.cerdas * 0.5) : Math.min(95, 55 + state.stats.cerdas * 0.4 + state.network * 0.5);
   if (rand(1, 100) <= chance) {
-    state.job = { id: job.id, title: job.title, salaryMo: job.salaryMo, netral: job.netral, years: 0 };
+    let jobTitle = job.title;
+    let jobSalary = job.salaryMo;
+    if (job.id === 'pns') {
+      const eduRank = EDU_RANK[state.edu.completed] || 0;
+      if (eduRank >= EDU_RANK.S3) {
+        jobTitle = 'ASN Penata (Gol. III/c)'; jobSalary = 14500000;
+      } else if (eduRank >= EDU_RANK.S2) {
+        jobTitle = 'ASN Penata Muda Tk. I (Gol. III/b)'; jobSalary = 11000000;
+      } else if (eduRank >= EDU_RANK.S1) {
+        jobTitle = 'ASN Penata Muda (Gol. III/a)'; jobSalary = 8500000;
+      } else {
+        jobTitle = 'ASN Pelaksana Pemula (Gol. II/a)'; jobSalary = 3800000;
+      }
+    }
+    state.job = { id: job.id, title: jobTitle, salaryMo: jobSalary, netral: job.netral, years: 0 };
     state.uniform = null;
     state.prosecutor = null;
     state.institution = null;
-    addLog(`Diterima bekerja sebagai ${job.title}.`, 'good');
+    addLog(`Diterima bekerja sebagai ${jobTitle} (${fmtRp(jobSalary)}/bln).`, 'good');
     sfx.good();
-    showToast(`Selamat! Diterima: ${job.title}.`);
+    showToast(`Selamat! Diterima: ${jobTitle}.`);
   } else {
     sfx.bad();
     showToast(`Lamaran ${job.title} belum berhasil tahun ini.`);
@@ -7720,6 +7870,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const saved = loadSavedGame();
     if (saved) { state = saved; showGame(); }
   });
+  const splashSlotsBtn = document.getElementById('btn-splash-slots');
+  if (splashSlotsBtn) splashSlotsBtn.addEventListener('click', openSaveSlotsModal);
+  const splashImportBtn = document.getElementById('btn-splash-import');
+  if (splashImportBtn) splashImportBtn.addEventListener('click', importSaveJson);
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
