@@ -1834,6 +1834,35 @@ function getAvatarSvg(age, gender, hasOffice, inJail) {
 // ---------- SAVE / LOAD (5 SLOTS + AUTO-SAVE + JSON) ----------
 const SAVE_SLOT_COUNT = 5;
 const ACTIVE_SLOT_KEY = 'mandate_politik_active_slot';
+function isValidSaveState(s) {
+  return !!(
+    s &&
+    typeof s === 'object' &&
+    typeof s.firstName === 'string' &&
+    s.firstName.trim() !== '' &&
+    s.stats &&
+    typeof s.stats === 'object' &&
+    typeof s.age === 'number' &&
+    !Number.isNaN(s.age)
+  );
+}
+function normalizeLoadedState(s) {
+  if (!isValidSaveState(s)) return null;
+  if (!s.ui || typeof s.ui !== 'object') s.ui = { tab: 'hidup', karierSub: 'pendidikan', politikSub: 'ringkasan', hartaSub: 'keuangan' };
+  if (!s.ui.tab) s.ui.tab = 'hidup';
+  if (!Array.isArray(s.logs)) s.logs = [];
+  if (!s.edu || typeof s.edu !== 'object') s.edu = { completed: null, current: null, yearsLeft: 0 };
+  if (!Array.isArray(s.businesses)) s.businesses = [];
+  if (!Array.isArray(s.assets)) s.assets = [];
+  if (!Array.isArray(s.enactedLaws)) s.enactedLaws = [];
+  if (!Array.isArray(s.coalitionIds)) s.coalitionIds = [];
+  if (!Array.isArray(s.officeHistory)) s.officeHistory = [];
+  if (!Array.isArray(s.dynastyHistory)) s.dynastyHistory = [];
+  if (!Array.isArray(s.partyRequests)) s.partyRequests = [];
+  if (typeof s.year !== 'number' || Number.isNaN(s.year)) s.year = 2025;
+  if (typeof s.cash !== 'number' || Number.isNaN(s.cash)) s.cash = 0;
+  return s;
+}
 function getActiveSlot() {
   try {
     const v = Number(localStorage.getItem(ACTIVE_SLOT_KEY) || 1);
@@ -1847,13 +1876,40 @@ function setActiveSlot(slot) {
 function getSlotKey(slot) {
   return slot === 1 ? SAVE_KEY : `mandate_politik_slot_${slot}`;
 }
+function findFirstAvailableSlot() {
+  const active = getActiveSlot();
+  if (loadSavedGame(active)) return active;
+  for (let i = 1; i <= SAVE_SLOT_COUNT; i++) {
+    if (loadSavedGame(i)) return i;
+  }
+  return null;
+}
+function refreshContinueButton() {
+  const btn = document.getElementById('btn-continue-game');
+  if (!btn) return;
+  const slot = findFirstAvailableSlot();
+  if (slot) {
+    const meta = getSaveSlotMeta(slot);
+    btn.textContent = meta
+      ? `Lanjutkan permainan (Slot ${slot} · ${meta.name})`
+      : 'Lanjutkan permainan tersimpan';
+    btn.classList.remove('hidden');
+  } else {
+    btn.textContent = 'Lanjutkan permainan tersimpan';
+    btn.classList.add('hidden');
+  }
+}
 function saveGame(targetSlot) {
+  if (!isValidSaveState(state)) return false;
   const slot = (targetSlot >= 1 && targetSlot <= SAVE_SLOT_COUNT) ? targetSlot : getActiveSlot();
   try {
-    localStorage.setItem(getSlotKey(slot), JSON.stringify(state));
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(getSlotKey(slot), serialized);
     if (targetSlot) setActiveSlot(slot);
+    return true;
   } catch (e) {
     if (typeof showToast === 'function') showToast('Gagal menyimpan progres (penyimpanan penuh/diblokir).');
+    return false;
   }
 }
 function loadSavedGame(targetSlot) {
@@ -1861,7 +1917,8 @@ function loadSavedGame(targetSlot) {
   try {
     const raw = localStorage.getItem(getSlotKey(slot));
     if (!raw) return null;
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return normalizeLoadedState(parsed);
   } catch (e) { return null; }
 }
 function clearSavedGame(targetSlot) {
@@ -1875,8 +1932,29 @@ function getSaveSlotMeta(slot) {
   const career = (typeof getCareerSummaryLabel === 'function') ? getCareerSummaryLabel(s) : '-';
   return { name, age: s.age || 0, year: s.year || 2025, cash: s.cash || 0, career };
 }
+function loadSlotIntoGame(slot) {
+  const loaded = loadSavedGame(slot);
+  if (!loaded) {
+    showToast(`Slot ${slot} kosong atau data save rusak.`);
+    refreshContinueButton();
+    return false;
+  }
+  const prevState = state;
+  try {
+    state = loaded;
+    setActiveSlot(slot);
+    showGame();
+    return true;
+  } catch (e) {
+    state = prevState;
+    console.error('Gagal memuat save:', e);
+    showToast('Gagal membuka data save (terjadi kendala tampilan).');
+    if (!state) showSplash();
+    return false;
+  }
+}
 function exportSaveJson() {
-  if (!state) return showToast('Belum ada permainan aktif untuk diekspor.');
+  if (!isValidSaveState(state)) return showToast('Belum ada permainan aktif untuk diekspor.');
   try {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1902,14 +1980,15 @@ function importSaveJson() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        if (!parsed || typeof parsed !== 'object' || !parsed.firstName || !parsed.stats || typeof parsed.age !== 'number') {
+        const parsed = normalizeLoadedState(JSON.parse(String(reader.result || '')));
+        if (!parsed) {
           return showToast('Format file JSON tidak valid untuk game ini.');
         }
         state = parsed;
-        saveGame();
+        const slot = getActiveSlot();
+        saveGame(slot);
         showGame();
-        showToast(`Save ${state.firstName} ${state.lastName || ''} berhasil dimuat ke Slot ${getActiveSlot()}!`);
+        showToast(`Save ${state.firstName} ${state.lastName || ''} berhasil dimuat ke Slot ${slot}!`);
       } catch (e) {
         showToast('Gagal membaca file save JSON.');
       }
@@ -1930,15 +2009,18 @@ function openSaveSlotsModal() {
     choices.push({
       label: `Slot ${i}${badge}`,
       sub: desc,
+      skipAutoSave: true,
       onClick: () => {
         const slotActions = [];
-        if (state) {
+        if (isValidSaveState(state)) {
           slotActions.push({
             label: `Simpan ke Slot ${i}`,
             sub: meta ? 'Timpa data lama di slot ini & jadikan slot aktif' : 'Simpan progres saat ini & jadikan slot aktif',
+            skipAutoSave: true,
             onClick: () => {
-              saveGame(i);
-              showToast(`Tersimpan ke Slot ${i} (aktif untuk simpan otomatis).`);
+              if (saveGame(i)) {
+                showToast(`Tersimpan ke Slot ${i} (aktif untuk simpan otomatis).`);
+              }
             }
           });
         }
@@ -1946,12 +2028,9 @@ function openSaveSlotsModal() {
           slotActions.push({
             label: `Muat Slot ${i}`,
             sub: `Lanjutkan ${meta.name} (${meta.age} th)`,
+            skipAutoSave: true,
             onClick: () => {
-              const loaded = loadSavedGame(i);
-              if (loaded) {
-                setActiveSlot(i);
-                state = loaded;
-                showGame();
+              if (loadSlotIntoGame(i)) {
                 showToast(`Slot ${i} dimuat (${meta.name}).`);
               }
             }
@@ -1959,19 +2038,21 @@ function openSaveSlotsModal() {
           slotActions.push({
             label: `Hapus Slot ${i}`,
             sub: 'Hapus data di slot ini saja',
+            skipAutoSave: true,
             onClick: () => {
               clearSavedGame(i);
+              if (!isValidSaveState(state)) refreshContinueButton();
               showToast(`Slot ${i} dihapus.`);
               openSaveSlotsModal();
             }
           });
         }
-        slotActions.push({ label: 'Kembali', onClick: openSaveSlotsModal });
+        slotActions.push({ label: 'Kembali', skipAutoSave: true, onClick: openSaveSlotsModal });
         openModal(`Kelola Slot ${i}${badge}`, desc, slotActions);
       }
     });
   }
-  choices.push({ label: 'Tutup' });
+  choices.push({ label: 'Tutup', skipAutoSave: true });
   openModal('Slot Simpan (5 Slot)', `Simpan otomatis aktif di <strong>Slot ${active}</strong>. Pilih slot untuk menyimpan, memuat, atau menghapus:`, choices);
 }
 function getCareerSummaryLabel(s) {
@@ -2069,13 +2150,13 @@ function openMenuModal() {
     </div>
   `;
   openModal('Menu & Pengaturan', prefHtml, [
-    { label: `Simpan sekarang (Slot ${getActiveSlot()})`, sub: 'Simpan otomatis tetap berjalan tiap aksi & tahun', onClick: () => { saveGame(); showToast(`Permainan tersimpan di Slot ${getActiveSlot()}.`); } },
-    { label: 'Kelola 5 Slot Save', sub: 'Simpan, muat, pindah, atau hapus slot 1 sampai 5', onClick: () => { openSaveSlotsModal(); } },
-    { label: 'Ekspor Save (.json)', sub: 'Unduh cadangan data save saat ini ke file JSON', onClick: () => { exportSaveJson(); } },
-    { label: 'Impor Save (.json)', sub: 'Muat file JSON ke slot aktif tanpa mematikan auto-save', onClick: () => { importSaveJson(); } },
-    { label: 'Bagikan kartu karier', sub: 'Kirim ringkasan karier lewat menu bagikan atau clipboard', onClick: () => { shareCareerCard(); } },
-    { label: `Mulai permainan baru (Slot ${getActiveSlot()})`, sub: 'Hapus progres slot aktif saja dan kembali ke layar pembuka', onClick: () => { clearSavedGame(); showSplash(); } },
-    { label: 'Tutup' }
+    { label: `Simpan sekarang (Slot ${getActiveSlot()})`, sub: 'Simpan otomatis tetap berjalan tiap aksi & tahun', skipAutoSave: true, onClick: () => { if (saveGame()) showToast(`Permainan tersimpan di Slot ${getActiveSlot()}.`); } },
+    { label: 'Kelola 5 Slot Save', sub: 'Simpan, muat, pindah, atau hapus slot 1 sampai 5', skipAutoSave: true, onClick: () => { openSaveSlotsModal(); } },
+    { label: 'Ekspor Save (.json)', sub: 'Unduh cadangan data save saat ini ke file JSON', skipAutoSave: true, onClick: () => { exportSaveJson(); } },
+    { label: 'Impor Save (.json)', sub: 'Muat file JSON ke slot aktif tanpa mematikan auto-save', skipAutoSave: true, onClick: () => { importSaveJson(); } },
+    { label: 'Bagikan kartu karier', sub: 'Kirim ringkasan karier lewat menu bagikan atau clipboard', skipAutoSave: true, onClick: () => { shareCareerCard(); } },
+    { label: `Mulai permainan baru (Slot ${getActiveSlot()})`, sub: 'Hapus progres slot aktif saja dan kembali ke layar pembuka', skipAutoSave: true, onClick: () => { clearSavedGame(); state = null; showSplash(); } },
+    { label: 'Tutup', skipAutoSave: true }
   ]);
   const panel = document.getElementById('pref-panel');
   if (panel) {
@@ -2139,8 +2220,8 @@ function openModal(title, bodyHtml, choices) {
     btn.addEventListener('click', () => {
       closeModal();
       if (c.onClick) c.onClick();
-      render();
-      saveGame();
+      if (isValidSaveState(state)) render();
+      if (!c.skipAutoSave && isValidSaveState(state)) saveGame();
     });
     wrap.appendChild(btn);
   });
@@ -6393,12 +6474,13 @@ function triggerDeath() {
     choices.push({
       label: 'Mulai dinasti baru',
       sub: 'Kembali ke layar pembuka',
-      onClick: () => { clearSavedGame(); showSplash(); }
+      skipAutoSave: true,
+      onClick: () => { clearSavedGame(); state = null; showSplash(); }
     });
     openModal('Akhir Perjalanan', `${state.firstName} ${state.lastName} berpulang pada usia <strong>${state.age} tahun</strong> dengan kekayaan bersih <strong>${fmtRp(getNetWorth())}</strong>. Pilih penerus dinasti:`, choices);
   } else {
     openModal('Akhir Perjalanan', `${state.firstName} ${state.lastName} berpulang pada usia <strong>${state.age} tahun</strong> tanpa ahli waris langsung. Kekayaan akhir: <strong>${fmtRp(getNetWorth())}</strong>.`, [
-      { label: 'Mulai kehidupan baru', onClick: () => { clearSavedGame(); showSplash(); } }
+      { label: 'Mulai kehidupan baru', skipAutoSave: true, onClick: () => { clearSavedGame(); state = null; showSplash(); } }
     ]);
   }
 }
@@ -7833,8 +7915,7 @@ function showGame() {
 function showSplash() {
   document.getElementById('game-shell').style.display = 'none';
   document.getElementById('splash-screen').style.display = 'flex';
-  const saved = loadSavedGame();
-  document.getElementById('btn-continue-game').classList.toggle('hidden', !saved);
+  refreshContinueButton();
 }
 
 // ---------- BOOTSTRAP ----------
@@ -7867,8 +7948,12 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-continue-game').addEventListener('click', () => {
-    const saved = loadSavedGame();
-    if (saved) { state = saved; showGame(); }
+    const slot = findFirstAvailableSlot();
+    if (slot) loadSlotIntoGame(slot);
+    else {
+      showToast('Tidak ada permainan tersimpan yang valid.');
+      refreshContinueButton();
+    }
   });
   const splashSlotsBtn = document.getElementById('btn-splash-slots');
   if (splashSlotsBtn) splashSlotsBtn.addEventListener('click', openSaveSlotsModal);
@@ -7903,8 +7988,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const saved = loadSavedGame();
-  if (saved) document.getElementById('btn-continue-game').classList.remove('hidden');
+  refreshContinueButton();
 
   // Lock zoom (pinch, double-tap, trackpad/ctrl+wheel, ctrl +/-/0)
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(evt => {
