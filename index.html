@@ -2354,6 +2354,27 @@ function syncProvinceMapToPartySystem() {
     }
   });
 }
+function safariProvince(provCode) {
+  if (!state.party) return showToast('Gabung partai dulu untuk melakukan Safari Politik.');
+  if (state.cash < 100000000) return showToast('Butuh dana Rp 100 jt untuk Safari Politik.');
+  if (!spendPolTime(1)) return;
+  const pv = PROVINCES.find(p => p.code === provCode) || PROVINCES[0];
+  const myP = getPartyById(state.party.id);
+  state.cash -= 100000000;
+  const d = state.provMap && state.provMap[pv.code];
+  const gain = +(rand(15, 35) / 10).toFixed(1);
+  if (d && d.shares && myP) {
+    d.shares[myP.id] = Math.min(100, +(Number(d.shares[myP.id] || 0) + gain).toFixed(2));
+    if (d.shares[myP.id] >= (d.topPct || 0)) { d.topId = myP.id; d.topPct = d.shares[myP.id]; }
+  }
+  adjustStat('populer', 4);
+  state.network += 3;
+  addLog(`Safari Politik ke ${pv.name}: dukungan ${myP ? myP.id : 'partai'} naik +${String(gain).replace('.', ',')}% (Rp 100 jt).`, 'good');
+  sfx.good();
+  showToast(`Safari ke ${pv.name} sukses (+${String(gain).replace('.', ',')}% dukungan)!`);
+  render(); saveGame();
+}
+
 function dismissCurrentOffice(reason) {
   if (!state.office) return;
   const off = state.office;
@@ -2469,9 +2490,10 @@ function handleResignCurrentOffice() {
             recordCareerHistory('Jabatan', off.title, off.sinceYear || state.year, String(state.year));
             if (state.officeHistory && state.officeHistory[0] && state.officeHistory[0].end === 'sekarang') state.officeHistory[0].end = String(state.year);
             state.office = null; state.activePolicies = [];
+            if (state.nextElectionYear > state.year && !state.origNextElectionYear) state.origNextElectionYear = state.nextElectionYear;
             state.specialPresElection = true;
             state.nextElectionYear = state.year;
-            addLog('Presiden dan Wakil Presiden mundur bersamaan! Pemilu Presiden luar biasa segera digelar tahun ini.', 'bad');
+            addLog('Presiden dan Wakil Presiden mundur bersamaan! Pemilu Presiden luar biasa digelar untuk sisa masa jabatan.', 'bad');
             showToast('Pemilu Presiden luar biasa dibuka!');
             render(); saveGame();
           }
@@ -5184,7 +5206,13 @@ function resolveFullElectionYear(electionYear) {
   let presWinner = null;
   const cstEl = getConst();
   const skipPresElection = cstEl.termLimit === 999 && !state.specialPresElection;
-  if (state.specialPresElection) state.specialPresElection = false;
+  if (state.specialPresElection) {
+    if (state.origNextElectionYear && state.origNextElectionYear > state.year) {
+      state.nextElectionYear = state.origNextElectionYear;
+    }
+    state.specialPresElection = false;
+    state.origNextElectionYear = null;
+  }
   let playerWonPres = state.office && state.office.id === 'presiden' && state.office.sinceYear === electionYear;
   if (skipPresElection) {
     presWinner = { name: state.currentPresident.name, partyId: state.currentPresident.partyId, pct: 100, fromMyParty: !!(myParty && state.currentPresident.partyId === myParty.id) };
@@ -5352,7 +5380,10 @@ function runElection(officeId) {
   if (off.id === 'presiden' && cst.termLimit === 999 && !state.specialPresElection) {
     return showToast('Sesuai Konstitusi, Presiden menjabat seumur hidup sehingga pemilu presiden ditiadakan.');
   }
-  if (off.id === 'presiden' && cst.termLimit !== 999 && state.presidentTerms >= cst.termLimit) {
+  if (state.inJailYears > 0) {
+    return showToast('Tidak dapat mencalonkan diri saat sedang menjalani hukuman penjara.');
+  }
+  if (off.id === 'presiden' && !state.specialPresElection && cst.termLimit !== 999 && state.presidentTerms >= cst.termLimit) {
     return showToast(`Batas maksimal Presiden saat ini adalah ${cst.termLimit} periode (sesuai Konstitusi).`);
   }
   if (off.id !== 'presiden' && state.hasBeenPresident && cst.termLimit !== 999 && state.presidentTerms >= cst.termLimit) {
@@ -5361,7 +5392,7 @@ function runElection(officeId) {
   if (['gubernur', 'bupati'].includes(off.id) && cst.pilkadaMode === 'tunjuk' && (!state.office || state.office.id !== 'presiden')) {
     return showToast('Sesuai Konstitusi, kepala daerah saat ini ditunjuk langsung oleh Presiden (tidak lewat Pilkada).');
   }
-  if (off.id === 'presiden' && cst.presElection === 'penerus' && (!state.office || state.office.id !== 'presiden')) {
+  if (off.id === 'presiden' && cst.presElection === 'penerus' && !state.specialPresElection && (!state.office || state.office.id !== 'presiden')) {
     return showToast('Sesuai Konstitusi, Presiden berikutnya dipilih lewat penunjukan penerus oleh Presiden petahana.');
   }
   if (off.id === 'bupati' && isDkiAdminMayor(state.provCode, state.city)) {
@@ -5570,13 +5601,24 @@ function winOffice(off, detailText, barsHtml = '') {
   state.regionMetrics = state.regionMetrics || { growth: 5.0, poverty: 11.7, ipm: 70 };
   state.activePolicies = [];
   recordCareerHistory('Jabatan', off.title, state.year);
+  const cCycleWin = getConst().electionCycle || 5;
+  let winYearInTerm = 1;
+  if (off.id === 'presiden' && state.specialPresElection) {
+    if (state.origNextElectionYear && state.origNextElectionYear > state.year) {
+      state.nextElectionYear = state.origNextElectionYear;
+      const remYears = state.origNextElectionYear - state.year;
+      winYearInTerm = Math.max(1, cCycleWin - remYears + 1);
+    }
+    state.specialPresElection = false;
+    state.origNextElectionYear = null;
+  }
   state.office = {
     id: off.id,
     title: off.title,
     level: off.level,
     term: off.id === 'presiden' ? state.presidentTerms : 1,
     sinceYear: state.year,
-    yearInTerm: 1,
+    yearInTerm: winYearInTerm,
     approval: clamp(62 + rand(-5, 12)),
     budget: off.id === 'gubernur' ? 30300000000000 : off.budget,
     salaryMo: off.salaryMo,
@@ -6151,22 +6193,96 @@ function openMprPanelModal() {
         }
       },
       {
-        label: 'Ajukan Sidang Pemakzulan Presiden/Wapres',
-        sub: presRiskHigh ? 'Ada indikasi kuat/skandal — buka peluang pemilu luar biasa!' : 'Tidak bisa semena-mena: butuh indikasi kuat/skandal terlebih dulu',
+        label: 'Ajukan Sidang Pemakzulan (Pres / Wapres / Keduanya)',
+        sub: presRiskHigh ? 'Ada indikasi kuat/skandal — pilih target pemakzulan di MPR' : 'Tidak bisa semena-mena: butuh indikasi kuat/skandal terlebih dulu',
         disabled: !presRiskHigh,
         onClick: () => {
-          if (!spendPolTime(1)) return;
-          const ch = clamp(30 + Math.round((o.mprRole === 'Ketua MPR RI' ? 20 : 0) + state.network * 0.25), 25, 85);
-          if (rand(1, 100) <= ch) {
-            state.specialPresElection = true;
-            state.nextElectionYear = state.year;
-            addLog(`MPR RI resmi memberhentikan ${state.currentPresident.name}! Pemilu Presiden luar biasa dibuka sekali ini.`, 'bad');
-            showToast('Pemakzulan disahkan MPR! Pemilu luar biasa dibuka.');
-          } else {
-            addLog('Usulan pemakzulan di Sidang MPR RI gagal mencapai kuorum.', 'normal');
-            showToast('Usulan pemakzulan ditolak MPR.');
-          }
-          render(); saveGame();
+          const baseCh = clamp(35 + Math.round((o.mprRole === 'Ketua MPR RI' ? 20 : 0) + state.network * 0.25), 25, 88);
+          ensureNewSystems();
+          openModal(
+            'Target Sidang Pemakzulan MPR RI',
+            `Pilih siapa yang akan diproses di Sidang MPR RI (kuorum estimasi <strong>${baseCh}%</strong>):`,
+            [
+              {
+                label: 'Makzulkan Presiden Saja',
+                sub: `Wapres (${state.currentVP.name}) otomatis naik menjadi Presiden tanpa pemilu`,
+                onClick: () => {
+                  if (!spendPolTime(1)) return;
+                  if (rand(1, 100) <= baseCh) {
+                    const oldP = state.currentPresident.name;
+                    state.currentPresident = { name: state.currentVP.name, partyId: state.currentVP.partyId };
+                    addLog(`MPR RI memberhentikan Presiden ${oldP}. Wapres ${state.currentVP.name} otomatis naik menjadi Presiden RI melanjutkan sisa masa jabatan.`, 'bad');
+                    showToast(`Wapres ${state.currentVP.name} otomatis naik menjadi Presiden!`);
+                  } else {
+                    showToast('Pemakzulan Presiden ditolak MPR.');
+                  }
+                  render(); saveGame();
+                }
+              },
+              {
+                label: 'Makzulkan Wakil Presiden Saja',
+                sub: 'Presiden menyetorkan 2 nama calon Wapres untuk divoting di DPR RI',
+                onClick: () => {
+                  if (!spendPolTime(1)) return;
+                  if (rand(1, 100) <= baseCh) {
+                    const oldVP = state.currentVP.name;
+                    const c1 = `${pick(MALE_NAMES)} ${pick(LAST_NAMES)}`;
+                    const c2 = `${pick(FEMALE_NAMES)} ${pick(LAST_NAMES)}`;
+                    addLog(`MPR RI memberhentikan Wapres ${oldVP}. Presiden menyetorkan 2 nama (${c1} & ${c2}) untuk divoting DPR RI.`, 'bad');
+                    openModal(
+                      'Voting Pengganti Wakil Presiden di DPR RI',
+                      `Presiden <strong>${state.currentPresident.name}</strong> menyetorkan 2 nama calon Wakil Presiden untuk melanjutkan sisa masa jabatan:`,
+                      [
+                        {
+                          label: `Pilih ${c1}`,
+                          sub: 'Voting DPR RI untuk calon 1',
+                          onClick: () => {
+                            const winName = rand(1, 100) <= 65 ? c1 : c2;
+                            state.currentVP = { name: winName, partyId: state.currentPresident.partyId };
+                            addLog(`Hasil voting DPR RI: ${winName} resmi terpilih menjadi Wakil Presiden RI.`, 'good');
+                            showToast(`${winName} resmi menjadi Wakil Presiden!`);
+                            render(); saveGame();
+                          }
+                        },
+                        {
+                          label: `Pilih ${c2}`,
+                          sub: 'Voting DPR RI untuk calon 2',
+                          onClick: () => {
+                            const winName = rand(1, 100) <= 65 ? c2 : c1;
+                            state.currentVP = { name: winName, partyId: state.currentPresident.partyId };
+                            addLog(`Hasil voting DPR RI: ${winName} resmi terpilih menjadi Wakil Presiden RI.`, 'good');
+                            showToast(`${winName} resmi menjadi Wakil Presiden!`);
+                            render(); saveGame();
+                          }
+                        }
+                      ]
+                    );
+                  } else {
+                    showToast('Pemakzulan Wapres ditolak MPR.');
+                  }
+                  render(); saveGame();
+                }
+              },
+              {
+                label: 'Makzulkan Presiden & Wapres Sekaligus',
+                sub: 'Buka Pemilu Presiden Luar Biasa untuk sisa masa jabatan',
+                onClick: () => {
+                  if (!spendPolTime(1)) return;
+                  if (rand(1, 100) <= Math.max(20, baseCh - 10)) {
+                    if (state.nextElectionYear > state.year && !state.origNextElectionYear) state.origNextElectionYear = state.nextElectionYear;
+                    state.specialPresElection = true;
+                    state.nextElectionYear = state.year;
+                    addLog(`MPR RI memberhentikan Presiden & Wapres sekaligus! Pemilu Presiden luar biasa digelar untuk sisa masa jabatan (pemilu reguler tetap ${state.origNextElectionYear || state.year}).`, 'bad');
+                    showToast('Pemilu Presiden Luar Biasa dibuka untuk sisa masa jabatan!');
+                  } else {
+                    showToast('Pemakzulan ganda ditolak MPR.');
+                  }
+                  render(); saveGame();
+                }
+              },
+              { label: 'Kembali', onClick: openMprPanelModal }
+            ]
+          );
         }
       },
       { label: 'Tutup' }
@@ -6670,6 +6786,54 @@ function nextYear() {
 
   if (state.age >= 60) adjustStat('cerdas', -1);
   if (state.age >= 55) adjustStat('karisma', -1);
+
+  // When player serves in DPR RI, President sends RUU for DPR approval or rejection
+  if (state.office && state.office.id === 'dpr' && isMprActive() && state.inJailYears === 0 && rand(1, 100) <= 45) {
+    const pBill = pick(BILLS);
+    openModal(
+      'Usulan RUU dari Presiden RI',
+      `Presiden <strong>${state.currentPresident.name}</strong> mengajukan <strong>${pBill.title}</strong> ke DPR RI.<br>${pBill.desc}`,
+      [
+        {
+          label: 'Setujui RUU Presiden',
+          sub: 'UU disahkan · +Kepuasan koalisi, +Jaringan',
+          onClick: () => {
+            state.enactedLaws = state.enactedLaws || [];
+            state.enactedLaws.unshift({ year: state.year, title: pBill.title, status: 'DISETUJUI DPR RI' });
+            state.office.approval = clamp(state.office.approval + 4);
+            state.network += 4;
+            addLog(`DPR RI menyetujui usulan Presiden: ${pBill.title}.`, 'good');
+            sfx.good(); showToast(`RUU "${pBill.title}" disetujui!`);
+            render(); saveGame();
+          }
+        },
+        {
+          label: 'Setujui dengan Catatan Revisi',
+          sub: 'Kompromi DPR · +Integritas, +Karisma',
+          onClick: () => {
+            state.enactedLaws = state.enactedLaws || [];
+            state.enactedLaws.unshift({ year: state.year, title: pBill.title, status: 'DISETUJUI (Revisi DPR)' });
+            adjustStat('integritas', 4);
+            adjustStat('karisma', 3);
+            addLog(`DPR RI menyetujui ${pBill.title} dengan catatan revisi bersama.`, 'good');
+            sfx.good(); showToast('RUU disahkan dengan revisi DPR!');
+            render(); saveGame();
+          }
+        },
+        {
+          label: 'Tolak RUU Presiden',
+          sub: 'RUU dibatalkan · +Populer (sikap kritis), -Hubungan koalisi',
+          onClick: () => {
+            adjustStat('populer', 5);
+            adjustStat('integritas', 3);
+            addLog(`DPR RI menolak usulan Presiden: ${pBill.title}.`, 'normal');
+            sfx.click(); showToast(`RUU "${pBill.title}" ditolak DPR RI.`);
+            render(); saveGame();
+          }
+        }
+      ]
+    );
+  }
 
   // DPR RI can occasionally propose amendment/repeal of enacted laws when DPR is active
   if (isMprActive() && state.enactedLaws && state.enactedLaws.length > 0 && rand(1, 100) <= 14) {
@@ -7404,11 +7568,15 @@ function renderPolitik() {
       });
     }
 
-    // Compute exact strength & winner per province directly from map shares
+    // Always sync province map to current constitution (monopartai/dwipartai)
+    syncProvinceMapToPartySystem();
+    const bannedMapIds = new Set(getBannedPartyIds());
+    // Compute exact strength & winner per province directly from legal map shares
     const provStats = PROVINCES.map(p => {
       const d = state.provMap[p.code];
       let topId = d.topId, topPct = -1;
       Object.keys(d.shares).forEach(pid => {
+        if (bannedMapIds.has(pid)) return;
         const v = Number(d.shares[pid] || 0);
         if (v > topPct) { topPct = v; topId = pid; }
       });
@@ -7581,7 +7749,7 @@ function renderPolitik() {
           </div>
         </div>
         <div class="legend-grid">
-          ${allParties.map(pt => `<span class="legend-item"><span class="legend-box" style="background:${pt.color}"></span>${pt.id}</span>`).join('')}
+          ${allParties.filter(pt => !bannedMapIds.has(pt.id)).map(pt => `<span class="legend-item"><span class="legend-box" style="background:${pt.color}"></span>${pt.id}</span>`).join('')}
           <span class="legend-item">▲ Naik</span>
           <span class="legend-item">▼ Turun</span>
           <span class="legend-item"><span class="legend-box" style="border:2px solid #F2B705"></span>Kampung</span>
@@ -7631,9 +7799,9 @@ function renderPolitik() {
       ${state.party ? `<button type="button" class="btn-sm btn-outline" id="btn-party-leave" style="width:100%;padding:12px">Keluar dari partai</button>` : ''}
     `;
   } else if (sub === 'pencalonan') {
-    const isOpen = state.year === state.nextElectionYear;
+    const isOpen = state.year === state.nextElectionYear || !!state.specialPresElection;
     const cstNow = getConst();
-    const retiredPres = state.hasBeenPresident && !state.office && cstNow.termLimit !== 999 && state.presidentTerms >= cstNow.termLimit;
+    const retiredPres = state.hasBeenPresident && !state.office && !state.specialPresElection && cstNow.termLimit !== 999 && state.presidentTerms >= cstNow.termLimit;
     const ac = state.activeCampaign;
     const ler = state.lastElectionResult;
     const constCard = `
@@ -7741,14 +7909,21 @@ function renderPolitik() {
           ${OFFICES.map(o => {
             const lockDki = o.id === 'bupati' && isDkiAdminMayor(state.provCode, state.city);
             const lockDiy = o.id === 'gubernur' && state.provCode === 'YO';
-            const lockMsg = lockDki ? 'Ditunjuk Gubernur DKI' : (lockDiy ? 'Monarki Kasultanan' : '');
+            const lockDpr = o.id === 'dpr' && !isMprActive();
+            const lockLife = o.id === 'presiden' && cstNow.termLimit === 999 && !state.specialPresElection;
+            const lockJail = state.inJailYears > 0;
+            const rowOpen = o.id === 'presiden' && state.specialPresElection ? true : (state.year === state.nextElectionYear);
+            const lockMsg = lockJail ? 'Sedang Dipenjara' : (lockDki ? 'Ditunjuk Gubernur DKI' : (lockDiy ? 'Monarki Kasultanan' : (lockDpr ? 'DPR Dibekukan' : (lockLife ? 'Seumur Hidup' : ''))));
+            const isSpecial = o.id === 'presiden' && state.specialPresElection;
+            const btnDisabled = !rowOpen || retiredPres || lockDki || lockDiy || lockDpr || lockLife || lockJail;
+            const btnLabel = lockJail ? 'Dipenjara' : (retiredPres ? 'Pensiun' : (lockDki || lockDiy || lockDpr || lockLife ? 'Non-Pemilu' : (isSpecial ? 'Maju (LB)' : 'Maju')));
             return `
-            <div class="action-row ${retiredPres || lockDki || lockDiy ? 'locked' : ''}">
+            <div class="action-row ${retiredPres || lockDki || lockDiy || lockDpr || lockLife || lockJail ? 'locked' : ''}">
               <div class="action-row-main">
-                <div class="action-row-title">${o.title} ${lockMsg ? `<span class="tag">${lockMsg}</span>` : ''}</div>
-                <div class="action-row-desc">${lockMsg ? `${lockMsg} (bukan pemilu)` : `Min. ${o.minAge} th · Gaji ${fmtRp(o.salaryMo)}/bln · Kampanye ${fmtRp(o.campaignCost)} · ${o.needParty ? 'Butuh partai' : 'Perseorangan'}`}</div>
+                <div class="action-row-title">${o.title} ${isSpecial ? `<span class="tag tag-gold">Pemilu Luar Biasa</span>` : ''} ${lockMsg ? `<span class="tag">${lockMsg}</span>` : ''}</div>
+                <div class="action-row-desc">${lockMsg ? `${lockMsg}` : `Min. ${o.minAge} th · Gaji ${fmtRp(o.salaryMo)}/bln · Kampanye ${fmtRp(o.campaignCost)} · ${o.needParty ? 'Butuh partai' : 'Perseorangan'}`}</div>
               </div>
-              <button type="button" class="btn-sm btn-primary" data-run="${o.id}" ${!isOpen || retiredPres || lockDki || lockDiy ? 'disabled' : ''}>${retiredPres ? 'Pensiun' : (lockDki || lockDiy ? 'Non-Pemilu' : 'Maju')}</button>
+              <button type="button" class="btn-sm btn-primary" data-run="${o.id}" ${btnDisabled ? 'disabled' : ''}>${btnLabel}</button>
             </div>`;
           }).join('')}
         </div>
@@ -8083,7 +8258,7 @@ function renderPolitik() {
               ${(o.id === 'dpr' || o.id === 'dpd') ? (isMprActive()
                 ? `<button type="button" class="btn-sm btn-dark" id="btn-mpr-panel">${o.mprRole === 'Ketua MPR RI' ? 'Sidang MPR (Ketua)' : 'Pemilihan & Sidang MPR RI'}</button>`
                 : `<span class="tag tag-bad">MPR ditiadakan (DPR dibekukan)</span>`) : ''}
-              ${o.id === 'dpr' ? `<button type="button" class="btn-sm btn-success" id="btn-propose-bill" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Usulkan / Ubah / Cabut RUU</button>` : ''}
+              ${o.id === 'dpr' ? `<button type="button" class="btn-sm btn-success" id="btn-propose-bill" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Usulkan / Ubah / Cabut RUU</button><button type="button" class="btn-sm btn-primary" id="btn-dpr-review-bill" ${state.polTimeLeft <= 0 ? 'disabled' : ''}>Sidang RUU Presiden</button>` : ''}
               <button type="button" class="btn-sm btn-outline" id="btn-resign-office">Mundur</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
@@ -8299,6 +8474,54 @@ function bindDynamicEvents() {
   if (legCommBtn) legCommBtn.addEventListener('click', openLegCommissionModal);
   const mprPanelBtn = document.getElementById('btn-mpr-panel');
   if (mprPanelBtn) mprPanelBtn.addEventListener('click', openMprPanelModal);
+  const dprRevBtn = document.getElementById('btn-dpr-review-bill');
+  if (dprRevBtn) dprRevBtn.addEventListener('click', () => {
+    if (!spendPolTime(1)) return;
+    const pBill = pick(BILLS);
+    openModal(
+      'Sidang Pembahasan RUU Presiden',
+      `Presiden <strong>${state.currentPresident.name}</strong> mengajukan <strong>${pBill.title}</strong>.<br>${pBill.desc}`,
+      [
+        {
+          label: 'Setujui RUU',
+          sub: 'UU disahkan · +Jaringan & +Kepuasan',
+          onClick: () => {
+            state.enactedLaws = state.enactedLaws || [];
+            state.enactedLaws.unshift({ year: state.year, title: pBill.title, status: 'DISETUJUI DPR RI' });
+            state.office.approval = clamp(state.office.approval + 4);
+            state.network += 4;
+            addLog(`DPR RI menyetujui ${pBill.title}.`, 'good');
+            sfx.good(); showToast(`RUU "${pBill.title}" disetujui!`);
+            render(); saveGame();
+          }
+        },
+        {
+          label: 'Setujui dengan Revisi DPR',
+          sub: '+Integritas, +Karisma',
+          onClick: () => {
+            state.enactedLaws = state.enactedLaws || [];
+            state.enactedLaws.unshift({ year: state.year, title: pBill.title, status: 'DISETUJUI (Revisi DPR)' });
+            adjustStat('integritas', 4);
+            adjustStat('karisma', 3);
+            addLog(`DPR RI menyetujui ${pBill.title} dengan revisi.`, 'good');
+            sfx.good(); showToast('RUU disahkan dengan revisi DPR!');
+            render(); saveGame();
+          }
+        },
+        {
+          label: 'Tolak RUU Presiden',
+          sub: '+Populer, +Integritas',
+          onClick: () => {
+            adjustStat('populer', 5);
+            adjustStat('integritas', 3);
+            addLog(`DPR RI menolak usulan Presiden: ${pBill.title}.`, 'normal');
+            sfx.click(); showToast(`RUU "${pBill.title}" ditolak DPR RI.`);
+            render(); saveGame();
+          }
+        }
+      ]
+    );
+  });
   const proposeBillBtn = document.getElementById('btn-propose-bill');
   if (proposeBillBtn) proposeBillBtn.addEventListener('click', openBillModal);
   const cabBtn = document.getElementById('btn-open-cabinet');
